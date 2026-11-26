@@ -1,4 +1,3 @@
-import os
 import sqlite3
 import sys
 from datetime import datetime, timezone
@@ -11,7 +10,8 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from app import app
-from core.database import DB_PATH, init_and_migrate_db
+from core import database
+from core.database import init_and_migrate_db
 from core.security import hash_password, ROLE_ADMIN, ROLE_OPERATOR, ROLE_VIEWER
 from tests.test_credentials import (
     TEST_ADMIN_PASSWORD,
@@ -19,15 +19,20 @@ from tests.test_credentials import (
     TEST_VIEWER_PASSWORD,
 )
 
-@pytest.fixture(scope="session", autouse=True)
-def setup_test_db():
+@pytest.fixture(autouse=True)
+def setup_test_db(tmp_path, monkeypatch):
+    test_db = tmp_path / "framework.sqlite3"
+    monkeypatch.setattr(database, "DB_PATH", test_db)
+    monkeypatch.delenv("APP_ADMIN_USERNAME", raising=False)
+    monkeypatch.delenv("APP_ADMIN_PASSWORD", raising=False)
+
     init_and_migrate_db()
     accounts = (
         ("admin", TEST_ADMIN_PASSWORD, ROLE_ADMIN),
         ("operator", TEST_OPERATOR_PASSWORD, ROLE_OPERATOR),
         ("auditor", TEST_VIEWER_PASSWORD, ROLE_VIEWER),
     )
-    with sqlite3.connect(DB_PATH) as conn:
+    with sqlite3.connect(test_db) as conn:
         for username, password, role in accounts:
             conn.execute(
                 """
@@ -38,6 +43,7 @@ def setup_test_db():
                 """,
                 (username, hash_password(password), role, datetime.now(timezone.utc).isoformat())
             )
+    yield
 
 @pytest.fixture
 def client():
