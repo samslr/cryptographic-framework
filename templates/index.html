@@ -63,6 +63,10 @@
         <div class="nav-icon">▣</div>
         <span>09 · Secure File Vault</span>
       </button>
+      <button class="nav-item" data-tab="recommender">
+        <div class="nav-icon">◇</div>
+        <span>10 · Algorithm Recommender</span>
+      </button>
     </nav>
 
     <div class="sidebar-footer">
@@ -951,6 +955,122 @@
               </thead>
               <tbody id="vault-files-table">
                 <tr><td colspan="7">Loading vault files...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- PANEL 10: INTELLIGENT ALGORITHM RECOMMENDER -->
+      <!-- ======================================================== -->
+      <section class="panel" id="recommender">
+        <div class="page-intro">
+          <div class="eyebrow">MODULE 10 · EXPLAINABLE RULE ENGINE</div>
+          <h1>Intelligent Cryptographic Algorithm Recommender</h1>
+          <p>Compare supported algorithms using security characteristics and actual local benchmark measurements. This is a deterministic rule-based recommendation engine, not machine learning.</p>
+        </div>
+
+        <div class="grid-2 recommendation-grid">
+          <div class="card">
+            <div class="card-title">
+              <span>Recommendation Inputs</span>
+              <small>Required fields</small>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="recommend-operation">INTENDED OPERATION</label>
+              <select id="recommend-operation">
+                <option value="encryption">Encryption</option>
+                <option value="decryption">Decryption</option>
+                <option value="signing">Digital signing</option>
+                <option value="signature_verification">Signature verification</option>
+                <option value="hashing">Hashing / digest</option>
+                <option value="integrity">Integrity verification</option>
+                <option value="key_wrapping">Key wrapping</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="recommend-data-type">DATA TYPE</label>
+              <select id="recommend-data-type">
+                <option value="file">File / document</option>
+                <option value="text">Text</option>
+                <option value="binary">Binary data</option>
+                <option value="password">Password</option>
+                <option value="key">Cryptographic key</option>
+                <option value="credentials">Credentials</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="recommend-size">FILE SIZE (BYTES)</label>
+              <input id="recommend-size" type="number" min="0" max="10737418240" value="1048576">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="recommend-security">SECURITY REQUIREMENT</label>
+              <select id="recommend-security">
+                <option value="standard">Standard</option>
+                <option value="high" selected>High</option>
+                <option value="maximum">Maximum</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="recommend-performance">PERFORMANCE PRIORITY</label>
+              <select id="recommend-performance">
+                <option value="balanced" selected>Balanced</option>
+                <option value="speed">Speed</option>
+                <option value="security">Maximum security review</option>
+              </select>
+            </div>
+            <button class="btn-primary" id="btn-run-recommendation">Generate Recommendation</button>
+          </div>
+
+          <div class="card recommendation-risk-card">
+            <div class="card-title">
+              <span>Risk Assessment</span>
+              <small>Rule-based estimate</small>
+            </div>
+            <div class="recommendation-risk-score" id="recommend-risk-score">--</div>
+            <div class="recommendation-risk-level" id="recommend-risk-level">Awaiting analysis</div>
+            <div class="recommendation-risk-factors" id="recommend-risk-factors">Complete the inputs to evaluate risk patterns.</div>
+          </div>
+        </div>
+
+        <div class="card" id="recommend-result-card" style="display:none;">
+          <div class="card-title">
+            <span>Recommended Algorithm</span>
+            <small id="recommend-engine-label">deterministic-rule-based</small>
+          </div>
+          <div id="recommend-primary-result"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">
+              <span>Algorithm Comparison</span>
+              <small>Scores and trade-offs</small>
+            </div>
+            <div id="recommend-comparison-chart" class="recommendation-chart">Run analysis to compare candidates.</div>
+          </div>
+          <div class="card">
+            <div class="card-title">
+              <span>Benchmark Context</span>
+              <small id="recommend-benchmark-status">Not loaded</small>
+            </div>
+            <div id="recommend-benchmark-context" class="recommendation-explanation">Actual benchmark measurements will appear here when available.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Detailed Comparison</span>
+            <small>Why / limitations / module</small>
+          </div>
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr><th>ALGORITHM</th><th>SCORE</th><th>SECURITY CHARACTERISTICS</th><th>WHY RECOMMENDED</th><th>LIMITATIONS</th><th>ACTION</th></tr>
+              </thead>
+              <tbody id="recommend-comparison-table">
+                <tr><td colspan="6">Complete a recommendation request.</td></tr>
               </tbody>
             </table>
           </div>

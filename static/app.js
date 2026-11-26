@@ -73,7 +73,8 @@ function switchTab(tabId) {
     architecture: "06 · System Architecture Visualizer",
     audit: "07 · Audit Trail & Monitoring",
     threats: "08 · Threat Monitoring",
-    vault: "09 · Secure File Vault"
+    vault: "09 · Secure File Vault",
+    recommender: "10 · Intelligent Algorithm Recommender"
   };
   $("page-title").textContent = titles[tabId] || "Overview Dashboard";
 
@@ -83,6 +84,7 @@ function switchTab(tabId) {
   if (tabId === "audit") loadAudit();
   if (tabId === "threats") loadThreats();
   if (tabId === "vault") loadVault();
+  if (tabId === "recommender") loadRecommendationBenchmarks();
 }
 
 document.querySelectorAll("[data-tab]").forEach((btn) => {
@@ -882,6 +884,113 @@ $("btn-threat-report")?.addEventListener("click", async () => {
   try {
     const report = await api("/api/threats/report");
     toast(`Incident report generated: ${report.event_count} events, maximum risk ${report.summary.highest_risk}/100.`, "info");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+// --- Module 10: Explainable Algorithm Recommender ---
+async function loadRecommendationBenchmarks() {
+  try {
+    const data = await api("/api/benchmarks/latest");
+    $("recommend-benchmark-status").textContent =
+      data.timestamp ? `Actual benchmark · ${new Date(data.timestamp * 1000).toLocaleTimeString()}` : "No measurement available";
+  } catch (err) {
+    $("recommend-benchmark-status").textContent = "Measurement unavailable";
+  }
+}
+
+function recommendationModuleLabel(moduleName) {
+  return {
+    symmetric: "01 · Symmetric Encryption",
+    asymmetric: "02 · Asymmetric & Signatures",
+    hashing: "03 · Hashing & Integrity"
+  }[moduleName] || "Operations Dashboard";
+}
+
+$("btn-run-recommendation")?.addEventListener("click", async () => {
+  const size = Number($("recommend-size")?.value || 0);
+  if (!Number.isInteger(size) || size < 0 || size > 10 * 1024 * 1024 * 1024) {
+    toast("Enter a valid file size between 0 and 10 GB.", "error");
+    return;
+  }
+  try {
+    const result = await post("/api/recommendations", {
+      operation: $("recommend-operation").value,
+      data_type: $("recommend-data-type").value,
+      file_size_bytes: size,
+      security_requirement: $("recommend-security").value,
+      performance_priority: $("recommend-performance").value
+    });
+
+    const risk = result.risk_assessment;
+    const riskColors = { Low: "success", Medium: "medium", High: "failure" };
+    $("recommend-risk-score").textContent = `${risk.score}/100`;
+    $("recommend-risk-level").className = `recommendation-risk-level ${riskColors[risk.level] || ""}`;
+    $("recommend-risk-level").textContent = `${risk.level} risk`;
+    $("recommend-risk-factors").innerHTML = risk.factors.map((factor) =>
+      `<div>• ${escapeHtml(factor)}</div>`
+    ).join("");
+
+    $("recommend-engine-label").textContent = "deterministic-rule-based";
+    $("recommend-result-card").style.display = "block";
+    const top = result.recommendation;
+    if (top) {
+      $("recommend-primary-result").innerHTML = `
+        <div class="recommendation-primary">
+          <div>
+            <div class="recommendation-algorithm">${escapeHtml(top.algorithm)}</div>
+            <div class="recommendation-score">${top.score}/100 match score</div>
+          </div>
+          <button class="btn-primary" onclick="switchTab('${top.target_module}')">Open ${escapeHtml(recommendationModuleLabel(top.target_module))}</button>
+        </div>
+        <p><strong>Security:</strong> ${escapeHtml(top.security_characteristics)}</p>
+        <div class="recommendation-reasons">${top.why_recommended.map((reason) =>
+          `<span>✓ ${escapeHtml(reason)}</span>`
+        ).join("")}</div>
+      `;
+    } else {
+      $("recommend-primary-result").innerHTML = "<p>No compatible algorithm is available for this operation.</p>";
+    }
+
+    const maxScore = Math.max(1, ...result.recommendations.map((item) => item.score));
+    $("recommend-comparison-chart").innerHTML = result.recommendations.map((item) => `
+      <div class="recommendation-chart-row">
+        <span>${escapeHtml(item.algorithm)}</span>
+        <div class="recommendation-chart-track">
+          <div style="width:${item.score / maxScore * 100}%"></div>
+        </div>
+        <strong>${item.score}</strong>
+      </div>
+    `).join("");
+
+    $("recommend-benchmark-status").textContent = result.benchmark_context.available
+      ? `Actual benchmark · ${result.benchmark_context.timestamp ? new Date(result.benchmark_context.timestamp * 1000).toLocaleString() : "cached"}`
+      : "No measurement available";
+    $("recommend-benchmark-context").innerHTML = `
+      <p><strong>Source:</strong> ${escapeHtml(result.benchmark_context.source)}</p>
+      <p>${escapeHtml(result.benchmark_context.disclaimer)}</p>
+    ` + result.recommendations.map((item) => item.benchmark ? `
+      <div class="benchmark-context-row">
+        <strong>${escapeHtml(item.algorithm)}</strong>
+        <span>${escapeHtml(item.benchmark.measurement)}</span>
+      </div>
+    ` : "").join("");
+
+    $("recommend-comparison-table").innerHTML = result.recommendations.length
+      ? result.recommendations.map((item) => `
+        <tr>
+          <td><strong>${escapeHtml(item.algorithm)}</strong></td>
+          <td><strong class="mono">${item.score}/100</strong></td>
+          <td>${escapeHtml(item.security_characteristics)}</td>
+          <td>${item.why_recommended.map((reason) => escapeHtml(reason)).join("<br>")}</td>
+          <td>${item.limitations.map((limitation) => escapeHtml(limitation)).join("<br>")}</td>
+          <td><button class="btn-secondary btn-sm" onclick="switchTab('${item.target_module}')">Open module</button></td>
+        </tr>
+      `).join("")
+      : `<tr><td colspan="6">No compatible algorithm was found.</td></tr>`;
+
+    toast("Explainable recommendation generated.", "success");
   } catch (err) {
     toast(err.message, "error");
   }

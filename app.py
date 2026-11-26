@@ -60,6 +60,7 @@ from core.file_vault import (
     sha256_bytes,
     write_vault_file,
 )
+from core.algorithm_recommender import recommend
 
 ROOT = Path(__file__).resolve().parent
 INSTANCE = ROOT / "instance"
@@ -877,8 +878,37 @@ def avalanche_analysis():
 
 
 # =====================================================================
-# BENCHMARKING & PERFORMANCE ANALYTICS
+# ALGORITHM RECOMMENDER & PERFORMANCE ANALYTICS
 # =====================================================================
+
+@app.post("/api/recommendations")
+@api_errors
+@require_auth
+def algorithm_recommendations():
+    """Return deterministic, explainable algorithm recommendations."""
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        raise ValueError("Recommendation request must be a JSON object.")
+
+    t0 = time.perf_counter()
+    benchmarks = get_latest_benchmark()
+    result = recommend(payload, benchmarks)
+    duration_ms = (time.perf_counter() - t0) * 1000
+    top = result["recommendation"]
+    top_name = top["algorithm"] if top else "NONE"
+    record_audit(
+        "ALGORITHM_RECOMMEND",
+        top_name,
+        "SUCCESS",
+        (
+            f"Rule-based recommendation for operation={result['input']['operation']}, "
+            f"data_type={result['input']['data_type']}, "
+            f"risk={result['risk_assessment']['level']}"
+        ),
+        duration_ms,
+    )
+    return jsonify(result)
+
 
 @app.get("/api/benchmarks/latest")
 @api_errors
