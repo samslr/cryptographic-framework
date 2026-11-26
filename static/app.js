@@ -72,7 +72,8 @@ function switchTab(tabId) {
     analytics: "05 · Cryptographic Performance Analytics",
     architecture: "06 · System Architecture Visualizer",
     audit: "07 · Audit Trail & Monitoring",
-    threats: "08 · Threat Monitoring"
+    threats: "08 · Threat Monitoring",
+    vault: "09 · Secure File Vault"
   };
   $("page-title").textContent = titles[tabId] || "Overview Dashboard";
 
@@ -81,6 +82,7 @@ function switchTab(tabId) {
   if (tabId === "analytics") loadBenchmarks();
   if (tabId === "audit") loadAudit();
   if (tabId === "threats") loadThreats();
+  if (tabId === "vault") loadVault();
 }
 
 document.querySelectorAll("[data-tab]").forEach((btn) => {
@@ -884,6 +886,188 @@ $("btn-threat-report")?.addEventListener("click", async () => {
     toast(err.message, "error");
   }
 });
+
+// --- Module 09: Secure Digital File Vault ---
+let selectedVaultFile = null;
+
+function formatBytes(bytes) {
+  const value = Number(bytes || 0);
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function loadVault() {
+  try {
+    const summary = await api("/api/vault/summary");
+    $("vault-file-count").textContent = summary.file_count;
+    $("vault-storage-used").textContent = formatBytes(summary.encrypted_bytes);
+    $("vault-verified-count").textContent = summary.verified;
+    $("vault-tampered-count").textContent = summary.tampered;
+
+    const keys = await api("/api/keys");
+    const symmetricKeys = (keys.keys || []).filter((key) =>
+      key.key_type === "SYMMETRIC" && key.status === "ACTIVE"
+    );
+    $("vault-key-select").innerHTML =
+      `<option value="">Select AES-256 key</option>` +
+      symmetricKeys.map((key) => `<option value="${key.id}">${escapeHtml(key.name)} · ${key.id}</option>`).join("");
+
+    const search = $("vault-search")?.value.trim() || "";
+    const status = $("vault-status-filter")?.value || "";
+    const url = `/api/vault/files?search=${encodeURIComponent(search)}&status=${encodeURIComponent(status)}`;
+    const data = await api(url);
+    const tbody = $("vault-files-table");
+    if (!data.files || !data.files.length) {
+      tbody.innerHTML = `<tr><td colspan="7">No vault files match the selected filter.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = data.files.map((file) => `
+      <tr>
+        <td><strong>${escapeHtml(file.original_name)}</strong></td>
+        <td>${escapeHtml(file.owner_username)}</td>
+        <td>${formatBytes(file.size_bytes)}<br><small>${formatBytes(file.encrypted_size_bytes)} encrypted</small></td>
+        <td class="mono" style="font-size:9px;" title="${escapeHtml(file.sha256)}">${escapeHtml(file.sha256.slice(0, 16))}...</td>
+        <td><span class="status-badge ${file.status.toLowerCase()}">${escapeHtml(file.status)}</span></td>
+        <td>${new Date(file.created_at).toLocaleString()}</td>
+        <td>
+          <button class="btn-secondary btn-sm" onclick="verifyVaultFile(${file.id})">Verify</button>
+          <button class="btn-primary btn-sm" onclick="downloadVaultFile(${file.id}, '${escapeHtml(file.original_name).replaceAll("'", "&#39;")}')">Download</button>
+          <button class="btn-secondary btn-sm" onclick="renameVaultFile(${file.id}, '${escapeHtml(file.original_name).replaceAll("'", "&#39;")}')">Rename</button>
+          <button class="btn-secondary btn-sm" onclick="loadVaultActivity(${file.id})">Activity</button>
+          <button class="btn-danger btn-sm" onclick="deleteVaultFile(${file.id}, '${escapeHtml(file.original_name).replaceAll("'", "&#39;")}')">Delete</button>
+        </td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function uploadVaultFile(file) {
+  const keyId = $("vault-key-select")?.value;
+  if (!keyId) {
+    toast("Select an active AES-256 key.", "error");
+    return;
+  }
+  if (!file) {
+    toast("Select a file to upload.", "error");
+    return;
+  }
+  if (file.size > 20 * 1024 * 1024) {
+    toast("File exceeds the 20 MB vault limit.", "error");
+    return;
+  }
+  const form = new FormData();
+  form.append("file", file);
+  form.append("key_id", keyId);
+  try {
+    const result = await api("/api/vault/upload", { method: "POST", body: form });
+    const box = $("vault-upload-result");
+    box.className = "result-box show valid";
+    box.textContent = `${result.file.original_name} encrypted successfully. SHA-256: ${result.file.sha256}`;
+    toast("File encrypted and stored securely.", "success");
+    loadVault();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+const vaultDropzone = $("vault-dropzone");
+vaultDropzone?.addEventListener("click", () => $("vault-file-input")?.click());
+vaultDropzone?.addEventListener("dragover", (event) => {
+  event.preventDefault();
+  vaultDropzone.classList.add("dragging");
+});
+vaultDropzone?.addEventListener("dragleave", () => vaultDropzone.classList.remove("dragging"));
+vaultDropzone?.addEventListener("drop", (event) => {
+  event.preventDefault();
+  vaultDropzone.classList.remove("dragging");
+  const file = event.dataTransfer?.files?.[0];
+  if (file) uploadVaultFile(file);
+});
+$("vault-file-input")?.addEventListener("change", (event) => {
+  const file = event.target.files?.[0];
+  if (file) uploadVaultFile(file);
+});
+$("btn-vault-upload")?.addEventListener("click", () => $("vault-file-input")?.click());
+$("btn-refresh-vault")?.addEventListener("click", loadVault);
+$("vault-search")?.addEventListener("input", () => loadVault());
+$("vault-status-filter")?.addEventListener("change", () => loadVault());
+
+async function verifyVaultFile(fileId) {
+  try {
+    const result = await api(`/api/vault/files/${fileId}/verify`, { method: "POST", body: "{}" });
+    toast(result.verified ? "Vault file integrity verified." : "Vault file tampering detected.", result.verified ? "success" : "error");
+    loadVault();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function downloadVaultFile(fileId, originalName = "cybervault-download") {
+  try {
+    const blob = await api(`/api/vault/files/${fileId}/download`, { method: "POST", body: "{}" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = originalName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    toast("Decrypted and verified file download ready.", "success");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function loadVaultActivity(fileId) {
+  try {
+    const data = await api(`/api/vault/files/${fileId}/activity`);
+    const tbody = $("vault-global-activity");
+    if (!data.activity || !data.activity.length) {
+      tbody.innerHTML = `<tr><td colspan="4">No activity recorded for this file.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = data.activity.map((item) => `
+      <tr>
+        <td>${new Date(item.created_at).toLocaleString()}</td>
+        <td>${escapeHtml(item.action)}</td>
+        <td><span class="status-badge ${item.status.toLowerCase()}">${escapeHtml(item.status)}</span></td>
+        <td>${escapeHtml(item.details)}</td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function renameVaultFile(fileId, currentName) {
+  const name = prompt("Rename encrypted vault file:", currentName);
+  if (!name) return;
+  try {
+    await api(`/api/vault/files/${fileId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ original_name: name }),
+    });
+    toast("Vault metadata updated.", "success");
+    loadVault();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function deleteVaultFile(fileId, originalName) {
+  if (!confirm(`Permanently delete "${originalName}" from the encrypted vault?`)) return;
+  try {
+    await api(`/api/vault/files/${fileId}`, { method: "DELETE" });
+    toast("Vault file deleted securely.", "success");
+    loadVault();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
 
 // --- Initial Startup Lifecycle ---
 document.addEventListener("DOMContentLoaded", () => {

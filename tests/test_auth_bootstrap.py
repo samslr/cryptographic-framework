@@ -2,6 +2,7 @@ import sqlite3
 
 from core import database
 from core.security import hash_password
+from tests.test_credentials import TEST_LEGACY_PASSWORD, TEST_ADMIN_PASSWORD
 
 
 def test_fresh_database_has_no_default_login_and_supports_explicit_admin(
@@ -14,7 +15,7 @@ def test_fresh_database_has_no_default_login_and_supports_explicit_admin(
     database.init_and_migrate_db()
     failed_login = client.post(
         "/api/auth/login",
-        json={"username": "admin", "password": "Admin@SecVault2026!"},
+        json={"username": "admin", "password": TEST_LEGACY_PASSWORD},
     )
     assert failed_login.status_code == 401
 
@@ -22,12 +23,12 @@ def test_fresh_database_has_no_default_login_and_supports_explicit_admin(
         assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
 
     monkeypatch.setenv("APP_ADMIN_USERNAME", "site-admin")
-    monkeypatch.setenv("APP_ADMIN_PASSWORD", "Unique-Test-Admin-Password")
+    monkeypatch.setenv("APP_ADMIN_PASSWORD", TEST_ADMIN_PASSWORD)
     database.init_and_migrate_db()
 
     successful_login = client.post(
         "/api/auth/login",
-        json={"username": "site-admin", "password": "Unique-Test-Admin-Password"},
+        json={"username": "site-admin", "password": TEST_ADMIN_PASSWORD},
     )
     assert successful_login.status_code == 200
     assert successful_login.get_json()["user"]["role"] == "Administrator"
@@ -55,7 +56,7 @@ def test_legacy_demo_accounts_and_their_existing_sessions_are_revoked(
             "INSERT INTO users(username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
             (
                 "admin",
-                hash_password("Admin@SecVault2026!"),
+                hash_password(TEST_LEGACY_PASSWORD),
                 "Administrator",
                 "2026-01-01T00:00:00+00:00",
             ),
@@ -70,6 +71,6 @@ def test_legacy_demo_accounts_and_their_existing_sessions_are_revoked(
     assert identity["authenticated"] is False
     failed_login = client.post(
         "/api/auth/login",
-        json={"username": "admin", "password": "Admin@SecVault2026!"},
+        json={"username": "admin", "password": TEST_LEGACY_PASSWORD},
     )
     assert failed_login.status_code == 401

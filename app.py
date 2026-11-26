@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from flask import Flask, Response, g, jsonify, render_template, request, send_file, session
-from werkzeug.exceptions import BadRequest
+from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
 from core.audit import export_audit_csv, query_audit_logs, record_audit
@@ -51,6 +51,15 @@ from core.threat_detection import (
     simulate_scenario,
     threat_summary,
 )
+from core.file_vault import (
+    decrypt_vault_package,
+    encrypt_vault_file,
+    generate_stored_name,
+    resolve_vault_path,
+    safe_original_filename,
+    sha256_bytes,
+    write_vault_file,
+)
 
 ROOT = Path(__file__).resolve().parent
 INSTANCE = ROOT / "instance"
@@ -88,6 +97,8 @@ def api_errors(fn):
     def wrapper(*args, **kwargs):
         try:
             return fn(*args, **kwargs)
+        except RequestEntityTooLarge:
+            return jsonify(error="Uploaded file exceeds the maximum 20 MB size limit.", code="FILE_TOO_LARGE"), 413
         except (ValueError, KeyError, TypeError) as exc:
             return jsonify(error=str(exc), code="BAD_REQUEST"), 400
         except BadRequest as exc:
@@ -122,6 +133,25 @@ def secret_for(row) -> bytes:
     if not row["secret_enc"]:
         raise ValueError("This key entry does not contain private key material.")
     return decrypt_secret(row["secret_enc"])
+
+
+def record_vault_activity(file_id, action, status, details):
+    db = get_db()
+    db.execute(
+        """
+        INSERT INTO vault_activity(file_id, action, status, details, user_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (file_id, action, status, details[:500], get_current_username(), utc_now_iso()),
+    )
+    db.commit()
+
+
+def can_access_vault_file(row):
+    user = get_current_user()
+    if not user:
+        return False
+    return user["role"] == ROLE_ADMIN or row["owner_id"] == user["id"]
 
 
 # =====================================================================
@@ -866,6 +896,277 @@ def run_benchmarks():
     duration_ms = (time.perf_counter() - t0) * 1000
     record_audit("BENCHMARK_EXECUTE", "MULTI-ALGORITHM", "SUCCESS", "Executed comprehensive hardware performance benchmark", duration_ms)
     return jsonify(bench_data)
+
+
+@app.post("/api/vault/upload")
+@api_errors
+@require_role(ROLE_OPERATOR, ROLE_ADMIN)
+def upload_vault_file():
+    uploaded = request.files.get("file")
+    key_id = request.form.get("key_id")
+    if not uploaded or not uploaded.filename:
+        raise ValueError("Please select a file to upload.")
+    if not key_id:
+        raise ValueError("Please select an active AES-256 key.")
+
+    original_name = safe_original_filename(uploaded.filename)
+    payload = uploaded.read(app.config["MAX_CONTENT_LENGTH"] + 1)
+    if not payload:
+        raise ValueError("Cannot upload an empty file.")
+    if len(payload) > app.config["MAX_CONTENT_LENGTH"]:
+        raise ValueError("Uploaded file exceeds the maximum 20 MB size limit.")
+
+    key_row = get_key(int(key_id), expected_type="SYMMETRIC")
+    key = secret_for(key_row)
+    package, plaintext_hash, ciphertext_hash = encrypt_vault_file(payload, key)
+    stored_name = generate_stored_name()
+    write_vault_file(stored_name, package)
+
+    user = get_current_user()
+    db = get_db()
+    cur = db.execute(
+        """
+        INSERT INTO vault_files(
+            original_name, stored_name, content_type, size_bytes,
+            encrypted_size_bytes, sha256, ciphertext_sha256, key_id, key_name,
+            owner_id, owner_username, status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VERIFIED', ?, ?)
+        """,
+        (
+            original_name,
+            stored_name,
+            uploaded.mimetype or "application/octet-stream",
+            len(payload),
+            len(package),
+            plaintext_hash,
+            ciphertext_hash,
+            key_row["id"],
+            key_row["name"],
+            user["id"],
+            user["username"],
+            utc_now_iso(),
+            utc_now_iso(),
+        ),
+    )
+    db.commit()
+    file_id = cur.lastrowid
+    record_vault_activity(file_id, "UPLOAD", "SUCCESS", f"Uploaded and AES-256-GCM encrypted '{original_name}'.")
+    record_audit("VAULT_UPLOAD", "AES-256-GCM", "SUCCESS", f"Vault file #{file_id} '{original_name}' uploaded ({len(payload)} bytes)")
+    return jsonify(message="File encrypted and stored securely.", file={
+        "id": file_id,
+        "original_name": original_name,
+        "size_bytes": len(payload),
+        "encrypted_size_bytes": len(package),
+        "sha256": plaintext_hash,
+        "status": "VERIFIED",
+    }), 201
+
+
+@app.get("/api/vault/files")
+@api_errors
+@require_auth
+def list_vault_files():
+    user = get_current_user()
+    search = request.args.get("search", "").strip()
+    status = request.args.get("status", "").strip().upper()
+    db = get_db()
+    clauses = []
+    params = []
+    if user["role"] != ROLE_ADMIN:
+        clauses.append("owner_id = ?")
+        params.append(user["id"])
+    if search:
+        clauses.append("(original_name LIKE ? OR owner_username LIKE ?)")
+        params.extend([f"%{search}%", f"%{search}%"])
+    if status:
+        clauses.append("status = ?")
+        params.append(status)
+    where = " WHERE " + " AND ".join(clauses) if clauses else ""
+    rows = db.execute(
+        "SELECT * FROM vault_files" + where + " ORDER BY id DESC",
+        params,
+    ).fetchall()
+    return jsonify(files=[dict(row) for row in rows])
+
+
+@app.patch("/api/vault/files/<int:file_id>")
+@api_errors
+@require_auth
+def update_vault_file(file_id):
+    db = get_db()
+    row = db.execute("SELECT * FROM vault_files WHERE id = ?", (file_id,)).fetchone()
+    if not row:
+        raise ValueError("Vault file not found.")
+    if not can_access_vault_file(row):
+        from core.threat_detection import record_unauthorized_access
+        record_unauthorized_access(f"Unauthorized vault metadata access for file #{file_id}.")
+        return jsonify(error="Access denied.", code="FORBIDDEN"), 403
+
+    data = request.get_json(force=True) or {}
+    original_name = safe_original_filename(data.get("original_name") or row["original_name"])
+    db.execute(
+        "UPDATE vault_files SET original_name = ?, updated_at = ? WHERE id = ?",
+        (original_name, utc_now_iso(), file_id),
+    )
+    db.commit()
+    record_vault_activity(file_id, "RENAME", "SUCCESS", f"Renamed vault file to '{original_name}'.")
+    record_audit("VAULT_RENAME", "SYSTEM", "SUCCESS", f"Vault file #{file_id} renamed to '{original_name}'")
+    return jsonify(message="Vault metadata updated.", id=file_id, original_name=original_name)
+
+
+@app.post("/api/vault/files/<int:file_id>/download")
+@api_errors
+@require_auth
+def download_vault_file(file_id):
+    db = get_db()
+    row = db.execute("SELECT * FROM vault_files WHERE id = ?", (file_id,)).fetchone()
+    if not row:
+        raise ValueError("Vault file not found.")
+    if not can_access_vault_file(row):
+        from core.threat_detection import record_unauthorized_access
+        record_unauthorized_access(f"Unauthorized vault download for file #{file_id}.")
+        return jsonify(error="Access denied.", code="FORBIDDEN"), 403
+
+    key_row = db.execute("SELECT * FROM keys WHERE id = ?", (row["key_id"],)).fetchone()
+    if not key_row:
+        raise ValueError("The vault file key is no longer available.")
+
+    path = resolve_vault_path(row["stored_name"])
+    if not path.exists():
+        raise ValueError("Encrypted vault file is missing.")
+    package = path.read_bytes()
+    ciphertext_hash = sha256_bytes(package)
+    if ciphertext_hash != row["ciphertext_sha256"]:
+        db.execute(
+            "UPDATE vault_files SET status = 'TAMPERED', updated_at = ? WHERE id = ?",
+            (utc_now_iso(), file_id),
+        )
+        db.commit()
+        record_vault_activity(file_id, "DOWNLOAD", "FAILURE", "Ciphertext SHA-256 mismatch.")
+        record_ciphertext_tampering(row["key_id"], "vault file")
+        record_audit("VAULT_TAMPER_DETECTED", "AES-256-GCM", "FAILURE", f"Vault file #{file_id} ciphertext mismatch")
+        raise ValueError("Vault file tampering detected: encrypted content SHA-256 mismatch.")
+
+    plaintext, plaintext_hash = decrypt_vault_package(package, secret_for(key_row))
+    if plaintext_hash != row["sha256"]:
+        db.execute(
+            "UPDATE vault_files SET status = 'TAMPERED', updated_at = ? WHERE id = ?",
+            (utc_now_iso(), file_id),
+        )
+        db.commit()
+        record_vault_activity(file_id, "DOWNLOAD", "FAILURE", "Decrypted plaintext SHA-256 mismatch.")
+        record_ciphertext_tampering(row["key_id"], "vault file")
+        raise ValueError("Vault file integrity verification failed.")
+
+    record_vault_activity(file_id, "DOWNLOAD", "SUCCESS", f"Decrypted and verified '{row['original_name']}'.")
+    record_audit("VAULT_DOWNLOAD", "AES-256-GCM", "SUCCESS", f"Vault file #{file_id} decrypted and SHA-256 verified")
+    return send_file(
+        io.BytesIO(plaintext),
+        mimetype=row["content_type"] or "application/octet-stream",
+        as_attachment=True,
+        download_name=row["original_name"],
+    )
+
+
+@app.post("/api/vault/files/<int:file_id>/verify")
+@api_errors
+@require_auth
+def verify_vault_file(file_id):
+    db = get_db()
+    row = db.execute("SELECT * FROM vault_files WHERE id = ?", (file_id,)).fetchone()
+    if not row:
+        raise ValueError("Vault file not found.")
+    if not can_access_vault_file(row):
+        from core.threat_detection import record_unauthorized_access
+        record_unauthorized_access(f"Unauthorized vault integrity verification for file #{file_id}.")
+        return jsonify(error="Access denied.", code="FORBIDDEN"), 403
+
+    path = resolve_vault_path(row["stored_name"])
+    if not path.exists():
+        raise ValueError("Encrypted vault file is missing.")
+    package_hash = sha256_bytes(path.read_bytes())
+    verified = package_hash == row["ciphertext_sha256"]
+    status = "VERIFIED" if verified else "TAMPERED"
+    db.execute(
+        "UPDATE vault_files SET status = ?, updated_at = ? WHERE id = ?",
+        (status, utc_now_iso(), file_id),
+    )
+    db.commit()
+    record_vault_activity(file_id, "VERIFY", "SUCCESS" if verified else "FAILURE", f"Ciphertext SHA-256 {status.lower()}.")
+    if not verified:
+        record_ciphertext_tampering(row["key_id"], "vault file integrity")
+        record_audit("VAULT_TAMPER_DETECTED", "SHA-256", "FAILURE", f"Vault file #{file_id} integrity mismatch")
+    else:
+        record_audit("VAULT_VERIFY", "SHA-256", "SUCCESS", f"Vault file #{file_id} ciphertext SHA-256 verified")
+    return jsonify(verified=verified, status=status, ciphertext_sha256=row["ciphertext_sha256"])
+
+
+@app.delete("/api/vault/files/<int:file_id>")
+@api_errors
+@require_auth
+def delete_vault_file(file_id):
+    db = get_db()
+    row = db.execute("SELECT * FROM vault_files WHERE id = ?", (file_id,)).fetchone()
+    if not row:
+        raise ValueError("Vault file not found.")
+    if not can_access_vault_file(row):
+        from core.threat_detection import record_unauthorized_access
+        record_unauthorized_access(f"Unauthorized vault deletion for file #{file_id}.")
+        return jsonify(error="Access denied.", code="FORBIDDEN"), 403
+
+    path = resolve_vault_path(row["stored_name"])
+    if path.exists():
+        path.unlink()
+    record_vault_activity(file_id, "DELETE", "SUCCESS", f"Deleted vault file '{row['original_name']}'.")
+    db.execute("DELETE FROM vault_files WHERE id = ?", (file_id,))
+    db.commit()
+    record_audit("VAULT_DELETE", "AES-256-GCM", "SUCCESS", f"Vault file #{file_id} '{row['original_name']}' deleted")
+    return jsonify(message="Vault file deleted securely.")
+
+
+@app.get("/api/vault/files/<int:file_id>/activity")
+@api_errors
+@require_auth
+def vault_file_activity(file_id):
+    db = get_db()
+    row = db.execute("SELECT * FROM vault_files WHERE id = ?", (file_id,)).fetchone()
+    if not row:
+        raise ValueError("Vault file not found.")
+    if not can_access_vault_file(row):
+        return jsonify(error="Access denied.", code="FORBIDDEN"), 403
+    rows = db.execute(
+        "SELECT * FROM vault_activity WHERE file_id = ? ORDER BY id DESC",
+        (file_id,),
+    ).fetchall()
+    return jsonify(activity=[dict(activity) for activity in rows])
+
+
+@app.get("/api/vault/summary")
+@api_errors
+@require_auth
+def vault_summary():
+    user = get_current_user()
+    db = get_db()
+    if user["role"] == ROLE_ADMIN:
+        files = db.execute("SELECT * FROM vault_files").fetchall()
+        activity_count = db.execute("SELECT COUNT(*) FROM vault_activity").fetchone()[0]
+    else:
+        files = db.execute("SELECT * FROM vault_files WHERE owner_id = ?", (user["id"],)).fetchall()
+        activity_count = db.execute(
+            "SELECT COUNT(*) FROM vault_activity WHERE user_id = ?",
+            (user["username"],),
+        ).fetchone()[0]
+    file_count = len(files)
+    encrypted_bytes = sum(row["encrypted_size_bytes"] for row in files)
+    verified = sum(row["status"] == "VERIFIED" for row in files)
+    tampered = sum(row["status"] == "TAMPERED" for row in files)
+    return jsonify(
+        file_count=file_count,
+        encrypted_bytes=encrypted_bytes,
+        verified=verified,
+        tampered=tampered,
+        activity_count=activity_count,
+    )
 
 
 # =====================================================================

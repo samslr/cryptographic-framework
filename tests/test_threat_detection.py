@@ -1,5 +1,6 @@
 import base64
 import io
+import secrets
 
 from core.database import get_db, utc_now_iso
 from core.threat_detection import (
@@ -7,6 +8,7 @@ from core.threat_detection import (
     evaluate_operation_frequency,
     evaluate_suspicious_key_usage,
 )
+from tests.test_credentials import TEST_ADMIN_PASSWORD
 
 
 def test_dynamic_risk_and_classification_boundaries():
@@ -30,7 +32,7 @@ def test_repeated_failed_login_detection(client):
 
     client.post("/api/auth/login", json={
         "username": "admin",
-        "password": "Admin@SecVault2026!",
+        "password": TEST_ADMIN_PASSWORD,
     })
 
     summary = client.get("/api/threats/summary")
@@ -106,14 +108,15 @@ def test_abnormal_operation_frequency_detection(client):
 
 
 def test_suspicious_key_usage_detection(client):
+    key_id = secrets.randbelow(1_000_000_000) + 1_000_000_000
     with client.application.app_context():
-        event = evaluate_suspicious_key_usage(12345, 100)
+        event = evaluate_suspicious_key_usage(key_id, 100)
     assert event is not None
     assert event["event_type"] == "SUSPICIOUS_KEY_USAGE"
-    assert event["key_id"] == 12345
+    assert event["key_id"] == key_id
 
     with client.application.app_context():
-        duplicate = evaluate_suspicious_key_usage(12345, 101)
+        duplicate = evaluate_suspicious_key_usage(key_id, 101)
     assert duplicate is None
 
 

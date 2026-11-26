@@ -59,6 +59,10 @@
         <div class="nav-icon">◉</div>
         <span>08 · Threat Monitoring</span>
       </button>
+      <button class="nav-item" data-tab="vault">
+        <div class="nav-icon">▣</div>
+        <span>09 · Secure File Vault</span>
+      </button>
     </nav>
 
     <div class="sidebar-footer">
@@ -840,6 +844,113 @@
               </thead>
               <tbody id="threat-events-table">
                 <tr><td colspan="7">Loading security events...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- PANEL 09: SECURE DIGITAL FILE VAULT -->
+      <!-- ======================================================== -->
+      <section class="panel" id="vault">
+        <div class="page-intro">
+          <div class="eyebrow">MODULE 09 · ENCRYPTED FILE STORAGE</div>
+          <h1>Secure Digital File Vault</h1>
+          <p>AES-256-GCM encrypted storage with SHA-256 integrity metadata, ownership controls, and complete file activity history.</p>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-card cyan">
+            <div class="stat-label"><span>VAULT FILES</span><span>▣</span></div>
+            <div class="stat-value" id="vault-file-count">0</div>
+            <div class="stat-sub">Accessible files</div>
+          </div>
+          <div class="stat-card blue">
+            <div class="stat-label"><span>ENCRYPTED STORAGE</span><span>◈</span></div>
+            <div class="stat-value" id="vault-storage-used">0 B</div>
+            <div class="stat-sub">Ciphertext on disk</div>
+          </div>
+          <div class="stat-card green">
+            <div class="stat-label"><span>VERIFIED</span><span>✓</span></div>
+            <div class="stat-value" id="vault-verified-count">0</div>
+            <div class="stat-sub">Integrity confirmed</div>
+          </div>
+          <div class="stat-card red">
+            <div class="stat-label"><span>TAMPERED</span><span>!</span></div>
+            <div class="stat-value" id="vault-tampered-count">0</div>
+            <div class="stat-sub">Integrity alerts</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">
+              <span>Encrypted Upload</span>
+              <small>Maximum 20 MB · AES-256-GCM</small>
+            </div>
+            <div class="vault-dropzone" id="vault-dropzone">
+              <div class="vault-drop-icon">▣</div>
+              <strong>Drop a file here or select it</strong>
+              <small>Plaintext is encrypted before persistent storage</small>
+              <input type="file" id="vault-file-input" hidden>
+            </div>
+            <label class="form-label" for="vault-key-select">Active AES-256 Key</label>
+            <select id="vault-key-select"></select>
+            <button class="btn-primary" id="btn-vault-upload" style="width:100%; margin-top:12px;">Encrypt & Store</button>
+            <div class="result-box" id="vault-upload-result"></div>
+          </div>
+
+          <div class="chart-box">
+            <div class="card-title">
+              <span>Vault Activity</span>
+              <small>Most recent file operations</small>
+            </div>
+            <div class="table-wrapper vault-activity-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>TIME</th>
+                    <th>ACTION</th>
+                    <th>STATUS</th>
+                    <th>DETAILS</th>
+                  </tr>
+                </thead>
+                <tbody id="vault-global-activity">
+                  <tr><td colspan="4">Select a file to view activity.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+            <div style="display:flex; gap:10px; flex:1; min-width:280px;">
+              <input id="vault-search" placeholder="Search filename or owner...">
+              <select id="vault-status-filter" style="width:160px;">
+                <option value="">All statuses</option>
+                <option value="VERIFIED">VERIFIED</option>
+                <option value="TAMPERED">TAMPERED</option>
+              </select>
+            </div>
+            <button class="btn-secondary btn-sm" id="btn-refresh-vault">Refresh</button>
+          </div>
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>FILE</th>
+                  <th>OWNER</th>
+                  <th>SIZE</th>
+                  <th>SHA-256</th>
+                  <th>STATUS</th>
+                  <th>UPLOADED (UTC)</th>
+                  <th>ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody id="vault-files-table">
+                <tr><td colspan="7">Loading vault files...</td></tr>
               </tbody>
             </table>
           </div>

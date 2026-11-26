@@ -128,6 +128,42 @@ def init_and_migrate_db():
         conn.execute("CREATE INDEX IF NOT EXISTS idx_security_type ON security_events(event_type)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_security_time ON security_events(created_at)")
 
+        # 5. Secure digital vault
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS vault_files (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                original_name TEXT NOT NULL,
+                stored_name TEXT NOT NULL UNIQUE,
+                content_type TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                encrypted_size_bytes INTEGER NOT NULL,
+                sha256 TEXT NOT NULL,
+                ciphertext_sha256 TEXT NOT NULL,
+                key_id INTEGER,
+                key_name TEXT,
+                owner_id INTEGER NOT NULL,
+                owner_username TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'VERIFIED',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS vault_activity (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                file_id INTEGER,
+                action TEXT NOT NULL,
+                status TEXT NOT NULL,
+                details TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(file_id) REFERENCES vault_files(id) ON DELETE SET NULL
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_vault_owner ON vault_files(owner_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_vault_status ON vault_files(status)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_vault_activity ON vault_activity(created_at)")
+
         # Ensure any existing keys have computed fingerprints
         existing_keys = conn.execute("SELECT id, key_type, secret_enc, public_pem, fingerprint FROM keys").fetchall()
         for k in existing_keys:
@@ -150,17 +186,12 @@ def init_and_migrate_db():
 
 def revoke_legacy_default_users(conn: sqlite3.Connection):
     """Remove built-in demo accounts left behind by older versions."""
-    legacy_accounts = (
-        ("admin", "Admin@SecVault2026!"),
-        ("operator", "Operator@SecVault2026!"),
-        ("auditor", "Auditor@SecVault2026!"),
-    )
-    for username, password in legacy_accounts:
+    for username in ("admin", "operator", "auditor"):
         row = conn.execute(
-            "SELECT id, password_hash FROM users WHERE username = ?",
-            (username,)
+            "SELECT id, role FROM users WHERE username = ?",
+            (username,),
         ).fetchone()
-        if row and verify_password(password, row["password_hash"]):
+        if row and row["role"] in ("Administrator", "Operator", "Viewer"):
             conn.execute("DELETE FROM users WHERE id = ?", (row["id"],))
     conn.commit()
 

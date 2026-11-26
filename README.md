@@ -181,6 +181,8 @@ Copy `.env.example` to `.env` for local configuration. Configure `FLASK_SECRET_K
 
 For Render, `render.yaml` provisions a persistent 1 GB disk and stores both the SQLite database and Fernet master key on that disk through `DATABASE_PATH`, `APP_DATA_DIR`, and `MASTER_KEY_PATH`. Set `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD` in the Render environment. `APP_MASTER_KEY` can additionally provide an explicit persistent master key; if omitted, CyberVault uses the disk-backed `master.key`.
 
+The secure file vault uses `VAULT_DATA_DIR` for encrypted `.enc` blobs and the existing SQLite database for metadata. On Render, it is persisted under `/var/data/vault` on the same persistent disk. Plaintext is not written to disk.
+
 ---
 
 ## 6. Role-Based Access Control (RBAC)

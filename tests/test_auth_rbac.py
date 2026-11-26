@@ -1,5 +1,6 @@
 import pytest
 from core.security import hash_password, verify_password, ROLE_ADMIN, ROLE_OPERATOR, ROLE_VIEWER
+from tests.test_credentials import TEST_ADMIN_PASSWORD, TEST_OPERATOR_PASSWORD, TEST_VIEWER_PASSWORD
 
 def test_password_hashing():
     pwd = "SuperSecretPassword123!"
@@ -12,7 +13,7 @@ def test_password_hashing():
 def test_auth_login_success(client):
     res = client.post("/api/auth/login", json={
         "username": "admin",
-        "password": "Admin@SecVault2026!"
+        "password": TEST_ADMIN_PASSWORD
     })
     assert res.status_code == 200
     data = res.get_json()
@@ -23,7 +24,7 @@ def test_auth_login_success(client):
 def test_auth_login_failure(client):
     res = client.post("/api/auth/login", json={
         "username": "admin",
-        "password": "BadPassword123"
+        "password": "invalid-test-password"
     })
     assert res.status_code == 401
     data = res.get_json()
@@ -32,7 +33,7 @@ def test_auth_login_failure(client):
 def test_auth_me_authenticated(client):
     client.post("/api/auth/login", json={
         "username": "operator",
-        "password": "Operator@SecVault2026!"
+        "password": TEST_OPERATOR_PASSWORD
     })
     client.get("/")
     res = client.get("/api/auth/me")
@@ -45,7 +46,7 @@ def test_auth_me_authenticated(client):
 def test_auth_logout(client):
     client.post("/api/auth/login", json={
         "username": "auditor",
-        "password": "Auditor@SecVault2026!"
+        "password": TEST_VIEWER_PASSWORD
     })
     res_logout = client.post("/api/auth/logout")
     assert res_logout.status_code == 200
@@ -106,7 +107,7 @@ def test_state_changing_api_requires_csrf_for_authenticated_session(client):
         client.get("/")
         login = client.post("/api/auth/login", json={
             "username": "admin",
-            "password": "Admin@SecVault2026!"
+            "password": TEST_ADMIN_PASSWORD
         })
         assert login.status_code == 200
         csrf_token = login.get_json()["csrf_token"]

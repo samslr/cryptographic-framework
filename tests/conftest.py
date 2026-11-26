@@ -13,14 +13,19 @@ if str(PROJECT_ROOT) not in sys.path:
 from app import app
 from core.database import DB_PATH, init_and_migrate_db
 from core.security import hash_password, ROLE_ADMIN, ROLE_OPERATOR, ROLE_VIEWER
+from tests.test_credentials import (
+    TEST_ADMIN_PASSWORD,
+    TEST_OPERATOR_PASSWORD,
+    TEST_VIEWER_PASSWORD,
+)
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_db():
     init_and_migrate_db()
     accounts = (
-        ("admin", "Admin@SecVault2026!", ROLE_ADMIN),
-        ("operator", "Operator@SecVault2026!", ROLE_OPERATOR),
-        ("auditor", "Auditor@SecVault2026!", ROLE_VIEWER),
+        ("admin", TEST_ADMIN_PASSWORD, ROLE_ADMIN),
+        ("operator", TEST_OPERATOR_PASSWORD, ROLE_OPERATOR),
+        ("auditor", TEST_VIEWER_PASSWORD, ROLE_VIEWER),
     )
     with sqlite3.connect(DB_PATH) as conn:
         for username, password, role in accounts:
@@ -44,19 +49,19 @@ def client():
 def admin_client():
     app.config["TESTING"] = True
     c = app.test_client()
-    c.post("/api/auth/login", json={"username": "admin", "password": "Admin@SecVault2026!"})
+    c.post("/api/auth/login", json={"username": "admin", "password": TEST_ADMIN_PASSWORD})
     return c
 
 @pytest.fixture
 def operator_client():
     app.config["TESTING"] = True
     c = app.test_client()
-    c.post("/api/auth/login", json={"username": "operator", "password": "Operator@SecVault2026!"})
+    c.post("/api/auth/login", json={"username": "operator", "password": TEST_OPERATOR_PASSWORD})
     return c
 
 @pytest.fixture
 def auditor_client():
     app.config["TESTING"] = True
     c = app.test_client()
-    c.post("/api/auth/login", json={"username": "auditor", "password": "Auditor@SecVault2026!"})
+    c.post("/api/auth/login", json={"username": "auditor", "password": TEST_VIEWER_PASSWORD})
     return c
