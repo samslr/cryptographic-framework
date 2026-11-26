@@ -65,16 +65,16 @@ function switchTab(tabId) {
 
   const titles = {
     overview: "Overview Dashboard",
-    symmetric: "01 · Symmetric Encryption (AES-GCM)",
-    asymmetric: "02 · Asymmetric Encryption & Digital Signatures",
-    hashing: "03 · Hashing, Integrity & Avalanche Lab",
-    keys: "04 · Key Inventory & Vault Storage",
-    analytics: "05 · Cryptographic Performance Analytics",
-    architecture: "06 · System Architecture Visualizer",
-    audit: "07 · Audit Trail & Monitoring",
-    threats: "08 · Threat Monitoring",
-    vault: "09 · Secure File Vault",
-    recommender: "10 · Intelligent Algorithm Recommender"
+    symmetric: "01 · Symmetric Encryption Module",
+    asymmetric: "02 · Asymmetric Encryption & Digital Signature Module",
+    hashing: "03 · Hashing & Integrity Verification Module",
+    keys: "04 · Key Management & Storage Module",
+    analytics: "Crypto Benchmarks",
+    architecture: "System Architecture",
+    audit: "Audit Trail & Logs",
+    threats: "Threat Monitoring",
+    vault: "Secure File Vault",
+    recommender: "Algorithm Recommender"
   };
   $("page-title").textContent = titles[tabId] || "Overview Dashboard";
 
@@ -623,7 +623,7 @@ $("btn-run-avalanche")?.addEventListener("click", async () => {
   } catch (err) { toast(err.message, "error"); }
 });
 
-// --- Module 05: Performance Benchmarks ---
+// --- System Tool: Performance Benchmarks ---
 async function loadBenchmarks() {
   try {
     const data = await api("/api/benchmarks/latest");
@@ -690,7 +690,7 @@ function renderBenchmarkData(data) {
   }
 }
 
-// --- Module 06: Architecture Visualizer ---
+// --- System Tool: Architecture Visualizer ---
 const ARCH_NODES = {
   ui: {
     title: "User Interface (Presentation Layer)",
@@ -743,7 +743,7 @@ document.querySelectorAll(".pipeline-node").forEach((node) => {
   });
 });
 
-// --- Module 07: Audit Logs Console ---
+// --- System Tool: Audit Logs Console ---
 async function loadAudit() {
   try {
     const search = $("audit-search")?.value.trim() || "";
@@ -796,7 +796,7 @@ $("btn-audit-next")?.addEventListener("click", () => {
   }
 });
 
-// --- Module 08: Explainable Threat Monitoring ---
+// --- Advanced Security: Threat Monitoring ---
 async function loadThreats() {
   try {
     const summary = await api("/api/threats/summary");
@@ -889,7 +889,7 @@ $("btn-threat-report")?.addEventListener("click", async () => {
   }
 });
 
-// --- Module 10: Explainable Algorithm Recommender ---
+// --- Advanced Security: Algorithm Recommender ---
 async function loadRecommendationBenchmarks() {
   try {
     const data = await api("/api/benchmarks/latest");
@@ -996,7 +996,7 @@ $("btn-run-recommendation")?.addEventListener("click", async () => {
   }
 });
 
-// --- Module 09: Secure Digital File Vault ---
+// --- Advanced Security: Secure Digital File Vault ---
 let selectedVaultFile = null;
 
 function formatBytes(bytes) {

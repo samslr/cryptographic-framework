@@ -27,46 +27,55 @@
         <div class="nav-icon">▦</div>
         <span>Overview Dashboard</span>
       </button>
-      <button class="nav-item" data-tab="symmetric">
-        <div class="nav-icon">◈</div>
-        <span>01 · Symmetric (AES)</span>
-      </button>
-      <button class="nav-item" data-tab="asymmetric">
-        <div class="nav-icon">⌘</div>
-        <span>02 · Asymmetric & Sign</span>
-      </button>
-      <button class="nav-item" data-tab="hashing">
-        <div class="nav-icon">#</div>
-        <span>03 · Hashing & Avalanche</span>
-      </button>
-      <button class="nav-item" data-tab="keys">
-        <div class="nav-icon">⚿</div>
-        <span>04 · Key Vault & Storage</span>
-      </button>
-      <button class="nav-item" data-tab="analytics">
-        <div class="nav-icon">⚡</div>
-        <span>05 · Crypto Benchmarks</span>
-      </button>
-      <button class="nav-item" data-tab="architecture">
-        <div class="nav-icon">☊</div>
-        <span>06 · System Architecture</span>
-      </button>
-      <button class="nav-item" data-tab="audit">
-        <div class="nav-icon">≡</div>
-        <span>07 · Audit Trail & Logs</span>
-      </button>
-      <button class="nav-item" data-tab="threats">
-        <div class="nav-icon">◉</div>
-        <span>08 · Threat Monitoring</span>
-      </button>
-      <button class="nav-item" data-tab="vault">
-        <div class="nav-icon">▣</div>
-        <span>09 · Secure File Vault</span>
-      </button>
-      <button class="nav-item" data-tab="recommender">
-        <div class="nav-icon">◇</div>
-        <span>10 · Algorithm Recommender</span>
-      </button>
+      <div class="nav-group">
+        <div class="nav-group-label">Core Cryptographic Modules</div>
+        <button class="nav-item" data-tab="symmetric">
+          <div class="nav-icon">01</div>
+          <span>Symmetric Encryption Module</span>
+        </button>
+        <button class="nav-item" data-tab="asymmetric">
+          <div class="nav-icon">02</div>
+          <span>Asymmetric Encryption &amp; Digital Signature Module</span>
+        </button>
+        <button class="nav-item" data-tab="hashing">
+          <div class="nav-icon">03</div>
+          <span>Hashing &amp; Integrity Verification Module</span>
+        </button>
+        <button class="nav-item" data-tab="keys">
+          <div class="nav-icon">04</div>
+          <span>Key Management &amp; Storage Module</span>
+        </button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-label">Advanced Security Features</div>
+        <button class="nav-item" data-tab="threats">
+          <div class="nav-icon">◉</div>
+          <span>Threat Monitoring</span>
+        </button>
+        <button class="nav-item" data-tab="vault">
+          <div class="nav-icon">▣</div>
+          <span>Secure File Vault</span>
+        </button>
+        <button class="nav-item" data-tab="recommender">
+          <div class="nav-icon">◇</div>
+          <span>Algorithm Recommender</span>
+        </button>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-label">System Tools &amp; Analytics</div>
+        <button class="nav-item" data-tab="analytics">
+          <div class="nav-icon">⚡</div>
+          <span>Crypto Benchmarks</span>
+        </button>
+        <button class="nav-item" data-tab="architecture">
+          <div class="nav-icon">☊</div>
+          <span>System Architecture</span>
+        </button>
+        <button class="nav-item" data-tab="audit">
+          <div class="nav-icon">≡</div>
+          <span>Audit Trail &amp; Logs</span>
+        </button>
+      </div>
     </nav>
 
     <div class="sidebar-footer">
@@ -195,7 +204,7 @@
       <!-- ======================================================== -->
       <section class="panel" id="symmetric">
         <div class="page-intro">
-          <div class="eyebrow">MODULE 01 · SYMMETRIC CRYPTOGRAPHY</div>
+          <div class="eyebrow">01 · SYMMETRIC ENCRYPTION MODULE</div>
           <h1>AES-256-GCM Authenticated Encryption</h1>
           <p>NIST SP 800-38D compliant Galois/Counter Mode providing high-throughput confidentiality and built-in 128-bit authentication tags to prevent ciphertext tampering.</p>
         </div>
@@ -285,7 +294,7 @@
       <!-- ======================================================== -->
       <section class="panel" id="asymmetric">
         <div class="page-intro">
-          <div class="eyebrow">MODULE 02 · PUBLIC KEY CRYPTOGRAPHY</div>
+          <div class="eyebrow">02 · ASYMMETRIC ENCRYPTION &amp; DIGITAL SIGNATURE MODULE</div>
           <h1>Asymmetric Hybrid Encryption & RSA-PSS Signatures</h1>
           <p>Combines RSA-2048 OAEP key encapsulation with AES-256-GCM content encryption for unlimited payload sizing, alongside RFC 8017 RSA-PSS digital signatures.</p>
         </div>
@@ -382,7 +391,7 @@
       <!-- ======================================================== -->
       <section class="panel" id="hashing">
         <div class="page-intro">
-          <div class="eyebrow">MODULE 03 · INTEGRITY & HASHING</div>
+          <div class="eyebrow">03 · HASHING &amp; INTEGRITY VERIFICATION MODULE</div>
           <h1>Cryptographic Digests & Strict Avalanche Lab</h1>
           <p>FIPS 180-4 cryptographic hash algorithms (SHA-256 & SHA-512) for tamper detection, integrity verification, and educational avalanche effect bit analysis.</p>
         </div>
@@ -504,7 +513,7 @@
       <!-- ======================================================== -->
       <section class="panel" id="keys">
         <div class="page-intro">
-          <div class="eyebrow">MODULE 04 · KEY LIFECYCLE MANAGEMENT</div>
+          <div class="eyebrow">04 · KEY MANAGEMENT &amp; STORAGE MODULE</div>
           <h1>Cryptographic Key Inventory & Vault Storage</h1>
           <p>Local Key Management Service (KMS). Private keys are protected using Fernet master envelope encryption before storage in SQLite.</p>
         </div>
@@ -558,11 +567,11 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- PANEL 05: CRYPTO BENCHMARKS & PERFORMANCE -->
+      <!-- CRYPTO BENCHMARKS & PERFORMANCE -->
       <!-- ======================================================== -->
       <section class="panel" id="analytics">
         <div class="page-intro">
-          <div class="eyebrow">MODULE 05 · HARDWARE TELEMETRY</div>
+          <div class="eyebrow">HARDWARE TELEMETRY</div>
           <h1>Cryptographic Performance Analytics</h1>
           <p>Real-time microsecond-level hardware benchmarks measuring CPU cryptographic instruction throughput and algorithmic latency across payload sizes.</p>
         </div>
@@ -636,11 +645,11 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- PANEL 06: SYSTEM ARCHITECTURE VISUALIZER -->
+      <!-- SYSTEM ARCHITECTURE VISUALIZER -->
       <!-- ======================================================== -->
       <section class="panel" id="architecture">
         <div class="page-intro">
-          <div class="eyebrow">MODULE 06 · SYSTEM DESIGN</div>
+          <div class="eyebrow">SYSTEM DESIGN</div>
           <h1>Interactive System Architecture & Security Flow</h1>
           <p>Inspect the complete end-to-end security pipeline. Click any component below to view its security protocols, NIST standards, and implementation parameters.</p>
         </div>
@@ -701,11 +710,11 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- PANEL 07: AUDIT LOGS & COMPLIANCE -->
+      <!-- AUDIT LOGS & COMPLIANCE -->
       <!-- ======================================================== -->
       <section class="panel" id="audit">
         <div class="page-intro">
-          <div class="eyebrow">MODULE 07 · GOVERNANCE & COMPLIANCE</div>
+          <div class="eyebrow">GOVERNANCE &amp; COMPLIANCE</div>
           <h1>Security Audit Trail & Operational Logging</h1>
           <p>Structured operational logging. Every cryptographic event, key rotation, and verification attempt is stamped with a UUID4 trace ID, user identity, and execution latency.</p>
         </div>
@@ -757,11 +766,11 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- PANEL 08: THREAT MONITORING -->
+      <!-- ADVANCED SECURITY: THREAT MONITORING -->
       <!-- ======================================================== -->
       <section class="panel" id="threats">
         <div class="page-intro">
-          <div class="eyebrow">MODULE 08 · EXPLAINABLE SECURITY ANALYTICS</div>
+          <div class="eyebrow">ADVANCED SECURITY FEATURE · EXPLAINABLE SECURITY ANALYTICS</div>
           <h1>Real-Time Threat Monitoring</h1>
           <p>SQLite-backed rule detection for authentication abuse, unauthorized access, tampering, operation spikes, and suspicious key usage.</p>
         </div>
@@ -855,11 +864,11 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- PANEL 09: SECURE DIGITAL FILE VAULT -->
+      <!-- ADVANCED SECURITY: SECURE DIGITAL FILE VAULT -->
       <!-- ======================================================== -->
       <section class="panel" id="vault">
         <div class="page-intro">
-          <div class="eyebrow">MODULE 09 · ENCRYPTED FILE STORAGE</div>
+          <div class="eyebrow">ADVANCED SECURITY FEATURE · ENCRYPTED FILE STORAGE</div>
           <h1>Secure Digital File Vault</h1>
           <p>AES-256-GCM encrypted storage with SHA-256 integrity metadata, ownership controls, and complete file activity history.</p>
         </div>
@@ -962,11 +971,11 @@
       </section>
 
       <!-- ======================================================== -->
-      <!-- PANEL 10: INTELLIGENT ALGORITHM RECOMMENDER -->
+      <!-- ADVANCED SECURITY: INTELLIGENT ALGORITHM RECOMMENDER -->
       <!-- ======================================================== -->
       <section class="panel" id="recommender">
         <div class="page-intro">
-          <div class="eyebrow">MODULE 10 · EXPLAINABLE RULE ENGINE</div>
+          <div class="eyebrow">ADVANCED SECURITY FEATURE · EXPLAINABLE RULE ENGINE</div>
           <h1>Intelligent Cryptographic Algorithm Recommender</h1>
           <p>Compare supported algorithms using security characteristics and actual local benchmark measurements. This is a deterministic rule-based recommendation engine, not machine learning.</p>
         </div>
