@@ -71,7 +71,8 @@ function switchTab(tabId) {
     keys: "04 · Key Inventory & Vault Storage",
     analytics: "05 · Cryptographic Performance Analytics",
     architecture: "06 · System Architecture Visualizer",
-    audit: "07 · Audit Trail & Monitoring"
+    audit: "07 · Audit Trail & Monitoring",
+    threats: "08 · Threat Monitoring"
   };
   $("page-title").textContent = titles[tabId] || "Overview Dashboard";
 
@@ -79,6 +80,7 @@ function switchTab(tabId) {
   if (tabId === "keys" || tabId === "symmetric" || tabId === "asymmetric") loadKeys();
   if (tabId === "analytics") loadBenchmarks();
   if (tabId === "audit") loadAudit();
+  if (tabId === "threats") loadThreats();
 }
 
 document.querySelectorAll("[data-tab]").forEach((btn) => {
@@ -790,9 +792,105 @@ $("btn-audit-next")?.addEventListener("click", () => {
   }
 });
 
+// --- Module 08: Explainable Threat Monitoring ---
+async function loadThreats() {
+  try {
+    const summary = await api("/api/threats/summary");
+    $("threat-risk-score").textContent = summary.highest_risk;
+    $("threat-risk-level").textContent = summary.current_risk;
+    $("threat-recent-count").textContent = summary.recent_24h;
+    $("threat-severe-count").textContent =
+      (summary.classifications.Critical || 0) + (summary.classifications.High || 0);
+    $("threat-total-count").textContent = summary.total;
+
+    const colors = { Low: "#10b981", Medium: "#f59e0b", High: "#fb7185", Critical: "#ef4444" };
+    const classifications = summary.classifications || {};
+    const maxClassification = Math.max(1, ...Object.values(classifications));
+    $("threat-classification-chart").innerHTML = `
+      <div class="threat-bars">
+        ${Object.entries(classifications).map(([name, count]) => `
+          <div class="threat-bar-row">
+            <span>${name}</span>
+            <div class="threat-bar-track"><div style="width:${count / maxClassification * 100}%; background:${colors[name]};"></div></div>
+            <strong>${count}</strong>
+          </div>
+        `).join("")}
+      </div>
+    `;
+
+    const trend = summary.trend || [];
+    const maxTrend = Math.max(1, ...trend.map((point) => point.count));
+    $("threat-trend-chart").innerHTML = `
+      <div class="threat-trend">
+        ${trend.map((point) => `
+          <div class="threat-trend-column" title="${point.label}: ${point.count} events">
+            <div style="height:${Math.max(4, point.count / maxTrend * 100)}%"></div>
+            <small>${point.label.slice(0, 2)}</small>
+          </div>
+        `).join("")}
+      </div>
+    `;
+
+    const classification = $("threat-classification-filter")?.value || "";
+    const url = `/api/threats/events?limit=50&classification=${encodeURIComponent(classification)}`;
+    const { events } = await api(url);
+    const tbody = $("threat-events-table");
+    if (!events || !events.length) {
+      tbody.innerHTML = `<tr><td colspan="7">No security events match the selected severity.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = events.map((event) => `
+      <tr>
+        <td>${new Date(event.created_at).toLocaleString()}</td>
+        <td><strong>${escapeHtml(event.title)}</strong><br><span class="mono" style="font-size:10px;color:var(--text-muted);">${escapeHtml(event.event_type)}</span></td>
+        <td><span class="status-badge ${event.classification.toLowerCase()}">${escapeHtml(event.classification)}</span></td>
+        <td><strong class="mono">${event.risk_score}/100</strong></td>
+        <td>${escapeHtml(event.source_ip || "-")}<br><span style="color:var(--text-secondary);">${escapeHtml(event.user_id || "system")}</span></td>
+        <td style="max-width:320px;">${escapeHtml(event.details)}</td>
+        <td>${event.synthetic ? '<span class="status-badge medium">Synthetic</span>' : '<span class="status-badge success">Real</span>'}</td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+$("btn-refresh-threats")?.addEventListener("click", loadThreats);
+$("threat-classification-filter")?.addEventListener("change", loadThreats);
+
+$("btn-run-simulation")?.addEventListener("click", async () => {
+  const scenario = $("threat-simulation-select")?.value;
+  if (!scenario) {
+    toast("Select a synthetic scenario first.", "error");
+    return;
+  }
+  try {
+    await api("/api/threats/simulate", {
+      method: "POST",
+      body: JSON.stringify({ scenario }),
+    });
+    toast("Isolated synthetic security event created.", "success");
+    loadThreats();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+$("btn-threat-report")?.addEventListener("click", async () => {
+  try {
+    const report = await api("/api/threats/report");
+    toast(`Incident report generated: ${report.event_count} events, maximum risk ${report.summary.highest_risk}/100.`, "info");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
 // --- Initial Startup Lifecycle ---
 document.addEventListener("DOMContentLoaded", () => {
   checkAuthSession();
   loadStats();
   loadOverviewAudit();
+  setInterval(() => {
+    if ($("threats")?.classList.contains("active")) loadThreats();
+  }, 15000);
 });

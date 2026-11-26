@@ -104,10 +104,29 @@ def init_and_migrate_db():
         if "duration_ms" not in audit_cols:
             conn.execute("ALTER TABLE audit_logs ADD COLUMN duration_ms REAL DEFAULT 0.0")
 
+        # 4. Security threat events
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS security_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL,
+                classification TEXT NOT NULL,
+                risk_score INTEGER NOT NULL,
+                title TEXT NOT NULL,
+                details TEXT NOT NULL,
+                source_ip TEXT,
+                user_id TEXT,
+                key_id INTEGER,
+                synthetic INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )
+        """)
+
         # Indexes for fast search and query performance
         conn.execute("CREATE INDEX IF NOT EXISTS idx_keys_status ON keys(status)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_logs(created_at)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_logs(action)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_security_type ON security_events(event_type)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_security_time ON security_events(created_at)")
 
         # Ensure any existing keys have computed fingerprints
         existing_keys = conn.execute("SELECT id, key_type, secret_enc, public_pem, fingerprint FROM keys").fetchall()

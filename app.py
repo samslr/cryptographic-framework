@@ -40,6 +40,17 @@ from core.security import (
     validate_csrf,
     verify_password,
 )
+from core.threat_detection import (
+    evaluate_operation_frequency,
+    evaluate_suspicious_key_usage,
+    export_security_csv,
+    incident_report,
+    query_security_events,
+    record_ciphertext_tampering,
+    record_failed_login,
+    simulate_scenario,
+    threat_summary,
+)
 
 ROOT = Path(__file__).resolve().parent
 INSTANCE = ROOT / "instance"
@@ -101,6 +112,7 @@ def get_key(key_id: int, expected_type: str = None, allow_inactive: bool = False
     # Increment key usage counter
     db.execute("UPDATE keys SET usage_count = usage_count + 1 WHERE id = ?", (key_id,))
     db.commit()
+    evaluate_suspicious_key_usage(key_id, int(row["usage_count"]) + 1)
 
     return row
 
@@ -129,6 +141,7 @@ def check_rate_limits():
     elif request.path.startswith("/api/") and request.method in ("POST", "DELETE"):
         if not CRYPTO_RATE_LIMITER.is_allowed(client_ip):
             return jsonify(error="Rate limit exceeded for cryptographic operations. Please slow down.", code="RATE_LIMITED"), 429
+        evaluate_operation_frequency()
 
     if not app.config.get("TESTING"):
         csrf_error = validate_csrf()
@@ -169,6 +182,7 @@ def login():
     user = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
 
     if not user or not verify_password(password, user["password_hash"]):
+        record_failed_login(username)
         record_audit("USER_LOGIN_FAILED", "SECURITY", "FAILURE", f"Failed login attempt for username: {username}")
         return jsonify(error="Invalid username or password.", code="INVALID_CREDENTIALS"), 401
 
@@ -453,6 +467,7 @@ def symmetric_decrypt():
     try:
         plaintext = AESGCM(key).decrypt(nonce, ciphertext, None)
     except Exception:
+        record_ciphertext_tampering(row["id"], "AES-GCM")
         duration_ms = (time.perf_counter() - t0) * 1000
         record_audit("AES_DECRYPT", "AES-256-GCM", "FAILURE", f"Decryption failed: tampered ciphertext or wrong Key #{row['id']}", duration_ms)
         raise ValueError("Decryption failed: authentication tag mismatch or invalid key. Ciphertext may have been modified.")
@@ -526,6 +541,7 @@ def symmetric_decrypt_file():
     try:
         decrypted_bytes = decrypt_file_payload(encrypted_bytes, key)
     except Exception:
+        record_ciphertext_tampering(row["id"], "AES-GCM file")
         duration_ms = (time.perf_counter() - t0) * 1000
         record_audit("AES_FILE_DECRYPT", "AES-256-GCM", "FAILURE", f"File decryption failed for Key #{row['id']}", duration_ms)
         raise ValueError("File decryption failed: authentication tag mismatch or invalid key.")
@@ -620,6 +636,7 @@ def asymmetric_decrypt():
         )
         plaintext = AESGCM(content_key).decrypt(nonce, ciphertext, None)
     except Exception:
+        record_ciphertext_tampering(row["id"], "RSA hybrid")
         duration_ms = (time.perf_counter() - t0) * 1000
         record_audit("RSA_HYBRID_DECRYPT", "RSA-2048-OAEP", "FAILURE", f"Hybrid decryption failed with RSA Key #{row['id']}", duration_ms)
         raise ValueError("Hybrid decryption failed: invalid wrapped key, wrong private key, or modified ciphertext.")
@@ -854,6 +871,65 @@ def run_benchmarks():
 # =====================================================================
 # AUDIT & SYSTEM STATISTICS ENDPOINTS
 # =====================================================================
+
+@app.get("/api/threats/summary")
+@api_errors
+@require_role(ROLE_VIEWER, ROLE_OPERATOR, ROLE_ADMIN)
+def get_threat_summary():
+    """Return dynamic risk score and classification totals."""
+    return jsonify(threat_summary())
+
+
+@app.get("/api/threats/events")
+@api_errors
+@require_role(ROLE_VIEWER, ROLE_OPERATOR, ROLE_ADMIN)
+def get_threat_events():
+    """Return filtered security event history."""
+    limit = min(int(request.args.get("limit", 50)), 200)
+    offset = max(int(request.args.get("offset", 0)), 0)
+    classification = request.args.get("classification", "")
+    events, total = query_security_events(
+        limit=limit,
+        offset=offset,
+        classification=classification,
+    )
+    return jsonify(events=events, total=total, limit=limit, offset=offset)
+
+
+@app.post("/api/threats/simulate")
+@api_errors
+@require_role(ROLE_ADMIN)
+def simulate_threat():
+    """Create one synthetic event for controlled attack-simulation exercises."""
+    data = request.get_json(force=True) or {}
+    event = simulate_scenario((data.get("scenario") or "").strip())
+    record_audit(
+        "THREAT_SIMULATION",
+        "SECURITY",
+        "SUCCESS",
+        f"Controlled synthetic {data.get('scenario')} event generated",
+    )
+    return jsonify(message="Synthetic security event generated.", event=event), 201
+
+
+@app.get("/api/threats/report")
+@api_errors
+@require_role(ROLE_ADMIN)
+def get_incident_report():
+    """Generate an explainable incident report from SQLite security events."""
+    return jsonify(incident_report())
+
+
+@app.get("/api/threats/export")
+@require_role(ROLE_ADMIN)
+def export_threats():
+    """Export security events as CSV."""
+    csv_data = export_security_csv()
+    return Response(
+        csv_data,
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=security_incidents_{int(time.time())}.csv"},
+    )
 
 @app.get("/api/audit")
 @api_errors

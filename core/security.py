@@ -102,6 +102,10 @@ def require_auth(fn: Callable) -> Callable:
     def wrapper(*args, **kwargs):
         user = get_current_user()
         if not user:
+            from core.threat_detection import record_unauthorized_access
+            record_unauthorized_access(
+                f"Unauthenticated request attempted protected operation: {request.path}."
+            )
             return jsonify(error="Authentication required. Please log in.", code="UNAUTHORIZED"), 401
         return fn(*args, **kwargs)
     return wrapper
@@ -114,9 +118,17 @@ def require_role(*allowed_roles: str) -> Callable:
         def wrapper(*args, **kwargs):
             user = get_current_user()
             if not user:
+                from core.threat_detection import record_unauthorized_access
+                record_unauthorized_access(
+                    f"Unauthenticated request attempted protected operation: {request.path}."
+                )
                 return jsonify(error="Authentication required. Please log in.", code="UNAUTHORIZED"), 401
             user_role = user.get("role", ROLE_VIEWER)
             if user_role not in allowed_roles:
+                from core.threat_detection import record_unauthorized_access
+                record_unauthorized_access(
+                    f"Role '{user_role}' attempted an operation requiring: {', '.join(allowed_roles)}."
+                )
                 return jsonify(
                     error=f"Access denied. Requires one of roles: {', '.join(allowed_roles)}. Your role is '{user_role}'.",
                     code="FORBIDDEN"

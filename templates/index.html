@@ -55,6 +55,10 @@
         <div class="nav-icon">≡</div>
         <span>07 · Audit Trail & Logs</span>
       </button>
+      <button class="nav-item" data-tab="threats">
+        <div class="nav-icon">◉</div>
+        <span>08 · Threat Monitoring</span>
+      </button>
     </nav>
 
     <div class="sidebar-footer">
@@ -740,6 +744,104 @@
               <button class="btn-secondary btn-sm" id="btn-audit-prev">Previous</button>
               <button class="btn-secondary btn-sm" id="btn-audit-next">Next</button>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- PANEL 08: THREAT MONITORING -->
+      <!-- ======================================================== -->
+      <section class="panel" id="threats">
+        <div class="page-intro">
+          <div class="eyebrow">MODULE 08 · EXPLAINABLE SECURITY ANALYTICS</div>
+          <h1>Real-Time Threat Monitoring</h1>
+          <p>SQLite-backed rule detection for authentication abuse, unauthorized access, tampering, operation spikes, and suspicious key usage.</p>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat-card red">
+            <div class="stat-label"><span>DYNAMIC RISK</span><span>◉</span></div>
+            <div class="stat-value" id="threat-risk-score">0</div>
+            <div class="stat-sub" id="threat-risk-level">Low</div>
+          </div>
+          <div class="stat-card amber">
+            <div class="stat-label"><span>24H EVENTS</span><span>△</span></div>
+            <div class="stat-value" id="threat-recent-count">0</div>
+            <div class="stat-sub">Rule detections</div>
+          </div>
+          <div class="stat-card cyan">
+            <div class="stat-label"><span>CRITICAL / HIGH</span><span>!</span></div>
+            <div class="stat-value" id="threat-severe-count">0</div>
+            <div class="stat-sub">Requires review</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label"><span>TOTAL EVENTS</span><span>≡</span></div>
+            <div class="stat-value" id="threat-total-count">0</div>
+            <div class="stat-sub">Historical security events</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="chart-box">
+            <div class="card-title">
+              <span>Security Event Distribution</span>
+              <small>Low / Medium / High / Critical</small>
+            </div>
+            <div class="chart-container" id="threat-classification-chart"></div>
+          </div>
+          <div class="chart-box">
+            <div class="card-title">
+              <span>Detection Volume (24 Hours)</span>
+              <small>Three-hour intervals</small>
+            </div>
+            <div class="chart-container" id="threat-trend-chart"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+            <div style="display:flex; gap:10px; flex:1; min-width:280px;">
+              <select id="threat-classification-filter" style="max-width:180px;">
+                <option value="">All severities</option>
+                <option value="Low">Low</option>
+                <option value="Medium">Medium</option>
+                <option value="High">High</option>
+                <option value="Critical">Critical</option>
+              </select>
+              <select id="threat-simulation-select" style="max-width:240px;">
+                <option value="">Synthetic scenario</option>
+                <option value="failed_login">Repeated failed login</option>
+                <option value="unauthorized">Unauthorized access</option>
+                <option value="tampering">Ciphertext tampering</option>
+                <option value="frequency">Operation frequency</option>
+                <option value="key_usage">Suspicious key usage</option>
+              </select>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn-secondary btn-sm" id="btn-refresh-threats">Refresh</button>
+              <button class="btn-danger btn-sm" id="btn-run-simulation">Run Isolated Simulation</button>
+              <button class="btn-secondary btn-sm" id="btn-threat-report">View Report</button>
+              <a href="/api/threats/export" class="btn-primary btn-sm" style="text-decoration:none;">Export CSV</a>
+            </div>
+          </div>
+
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>TIME (UTC)</th>
+                  <th>EVENT</th>
+                  <th>CLASSIFICATION</th>
+                  <th>RISK</th>
+                  <th>SOURCE / USER</th>
+                  <th>DETAILS</th>
+                  <th>TYPE</th>
+                </tr>
+              </thead>
+              <tbody id="threat-events-table">
+                <tr><td colspan="7">Loading security events...</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </section>
