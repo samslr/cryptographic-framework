@@ -148,14 +148,13 @@ def validate_csrf():
             or request.form.get("csrf_token")
         )
         server_token = session.get("csrf_token")
-        
-        # If no session token exists yet (e.g., initial API request), allow if authorization header or initialize
-        if not server_token:
-            return None
-            
-        if not client_token or not secrets.compare_digest(client_token, server_token):
-            # For educational/demo convenience, if client explicitly requests JSON without browser cookie, log warning
-            pass  # We will enforce cleanly through header when session is active
+        if (
+            not server_token
+            or not client_token
+            or not secrets.compare_digest(client_token, server_token)
+        ):
+            return jsonify(error="CSRF validation failed.", code="CSRF_INVALID"), 403
+    return None
 
 
 # --- In-Memory Rate Limiter ---

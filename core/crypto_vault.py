@@ -3,9 +3,11 @@ import os
 from pathlib import Path
 from cryptography.fernet import Fernet, InvalidToken
 
-INSTANCE_DIR = Path(__file__).resolve().parent.parent / "instance"
+INSTANCE_DIR = Path(
+    os.environ.get("APP_DATA_DIR", Path(__file__).resolve().parent.parent / "instance")
+).expanduser()
 INSTANCE_DIR.mkdir(exist_ok=True)
-MASTER_KEY_PATH = INSTANCE_DIR / "master.key"
+MASTER_KEY_PATH = Path(os.environ.get("MASTER_KEY_PATH", INSTANCE_DIR / "master.key")).expanduser()
 
 
 def get_master_vault() -> Fernet:
@@ -16,7 +18,14 @@ def get_master_vault() -> Fernet:
     else:
         if not MASTER_KEY_PATH.exists():
             new_key = Fernet.generate_key()
-            MASTER_KEY_PATH.write_bytes(new_key)
+            MASTER_KEY_PATH.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                with MASTER_KEY_PATH.open("xb") as key_file:
+                    key_file.write(new_key)
+                    key_file.flush()
+                    os.fsync(key_file.fileno())
+            except FileExistsError:
+                pass
             try:
                 os.chmod(MASTER_KEY_PATH, 0o600)
             except OSError:

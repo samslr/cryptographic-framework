@@ -97,3 +97,30 @@ def test_homepage_does_not_authenticate_or_authorize_anonymous_visitors(client):
     assert result.status_code == 401
     assert result.get_json()["code"] == "UNAUTHORIZED"
 
+
+def test_state_changing_api_requires_csrf_for_authenticated_session(client):
+    from app import app
+
+    app.config["TESTING"] = False
+    try:
+        client.get("/")
+        login = client.post("/api/auth/login", json={
+            "username": "admin",
+            "password": "Admin@SecVault2026!"
+        })
+        assert login.status_code == 200
+        csrf_token = login.get_json()["csrf_token"]
+
+        rejected = client.post("/api/keys/aes", json={"name": "Missing CSRF"})
+        assert rejected.status_code == 403
+        assert rejected.get_json()["code"] == "CSRF_INVALID"
+
+        accepted = client.post(
+            "/api/keys/aes",
+            json={"name": "Valid CSRF"},
+            headers={"X-CSRF-Token": csrf_token},
+        )
+        assert accepted.status_code == 201
+    finally:
+        app.config["TESTING"] = True
+

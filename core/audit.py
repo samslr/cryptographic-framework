@@ -33,9 +33,8 @@ def record_audit(
             (op_id, username, action, algorithm, status, round(duration_ms, 3), clean_details, utc_now_iso())
         )
         db.commit()
-    except Exception:
-        # Fallback if during app init or error handler
-        pass
+    except Exception as exc:
+        raise RuntimeError("Audit log persistence failed.") from exc
     return op_id
 
 

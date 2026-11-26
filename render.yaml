@@ -8,3 +8,15 @@ services:
     envVars:
       - key: FLASK_SECRET_KEY
         generateValue: true
+      - key: APP_ENV
+        value: production
+      - key: APP_DATA_DIR
+        value: /var/data
+      - key: DATABASE_PATH
+        value: /var/data/framework.sqlite3
+      - key: MASTER_KEY_PATH
+        value: /var/data/master.key
+    disk:
+      name: cybervault-data
+      mountPath: /var/data
+      sizeGB: 1

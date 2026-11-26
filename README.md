@@ -146,16 +146,22 @@ cd cryptographic_framework
 # Create Python virtual environment
 python -m venv .venv
 
-# Activate virtual environment
-.\.venv\Scripts\Activate.ps1
+# Recommended: activate only for the current PowerShell process.
+# This avoids changing the machine or user execution policy.
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+. .\.venv\Scripts\Activate.ps1
 
-# Upgrade pip and install dependencies
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+# Upgrade pip and install dependencies using the virtual environment explicitly
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
 # Run the application
-python app.py
+.\.venv\Scripts\python.exe app.py
 ```
+
+On systems that restrict PowerShell script execution, the activation step is optional:
+`start.ps1` creates or uses `.venv` and launches the application directly, so it does not
+require activation of `Activate.ps1`.
 
 ### Manual Setup (Linux / macOS)
 ```bash
@@ -168,6 +174,12 @@ python3 app.py
 ```
 
 Open your browser to: **`http://127.0.0.1:5000`**
+
+### Environment and persistent deployment
+
+Copy `.env.example` to `.env` for local configuration. Configure `FLASK_SECRET_KEY`, `APP_ADMIN_USERNAME`, and `APP_ADMIN_PASSWORD` before exposing the application outside a trusted local network.
+
+For Render, `render.yaml` provisions a persistent 1 GB disk and stores both the SQLite database and Fernet master key on that disk through `DATABASE_PATH`, `APP_DATA_DIR`, and `MASTER_KEY_PATH`. Set `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD` in the Render environment. `APP_MASTER_KEY` can additionally provide an explicit persistent master key; if omitted, CyberVault uses the disk-backed `master.key`.
 
 ---
 

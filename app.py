@@ -50,6 +50,7 @@ app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024  # 20 MB max file upload
 app.config["SECRET_KEY"] = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(32))
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.environ.get("APP_ENV", "").lower() in ("production", "prod")
 
 # Auto-close database connection per request
 app.teardown_appcontext(close_db)
@@ -98,11 +99,8 @@ def get_key(key_id: int, expected_type: str = None, allow_inactive: bool = False
         raise ValueError(f"Selected key #{key_id} is not a {expected_type} key.")
 
     # Increment key usage counter
-    try:
-        db.execute("UPDATE keys SET usage_count = usage_count + 1 WHERE id = ?", (key_id,))
-        db.commit()
-    except Exception:
-        pass
+    db.execute("UPDATE keys SET usage_count = usage_count + 1 WHERE id = ?", (key_id,))
+    db.commit()
 
     return row
 
@@ -131,6 +129,11 @@ def check_rate_limits():
     elif request.path.startswith("/api/") and request.method in ("POST", "DELETE"):
         if not CRYPTO_RATE_LIMITER.is_allowed(client_ip):
             return jsonify(error="Rate limit exceeded for cryptographic operations. Please slow down.", code="RATE_LIMITED"), 429
+
+    if not app.config.get("TESTING"):
+        csrf_error = validate_csrf()
+        if csrf_error:
+            return csrf_error
 
 
 @app.get("/")
@@ -224,6 +227,7 @@ def current_user_info():
 
 @app.get("/api/keys")
 @api_errors
+@require_auth
 def list_keys():
     """Return key inventory metadata (fingerprints, algorithms, lifecycle status)."""
     db = get_db()
@@ -373,6 +377,7 @@ def delete_key(key_id):
 
 @app.get("/api/keys/<int:key_id>/public")
 @api_errors
+@require_auth
 def export_public_key(key_id):
     """Export public key PEM format for asymmetric key pairs."""
     row = get_key(key_id, expected_type="ASYMMETRIC", allow_inactive=True)
@@ -852,6 +857,7 @@ def run_benchmarks():
 
 @app.get("/api/audit")
 @api_errors
+@require_role(ROLE_VIEWER, ROLE_OPERATOR, ROLE_ADMIN)
 def get_audit():
     """Query recent audit events with optional search, status filtering, and pagination."""
     limit = min(int(request.args.get("limit", 50)), 200)
@@ -865,6 +871,7 @@ def get_audit():
 
 
 @app.get("/api/audit/export")
+@require_role(ROLE_ADMIN)
 def export_audit():
     """Export the entire audit trail in CSV format."""
     csv_data = export_audit_csv()

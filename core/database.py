@@ -8,7 +8,8 @@ from core.security import hash_password, verify_password, ROLE_ADMIN
 
 INSTANCE_DIR = Path(__file__).resolve().parent.parent / "instance"
 INSTANCE_DIR.mkdir(exist_ok=True)
-DB_PATH = INSTANCE_DIR / "framework.sqlite3"
+DB_PATH = Path(os.environ.get("DATABASE_PATH", INSTANCE_DIR / "framework.sqlite3")).expanduser()
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 
 def utc_now_iso() -> str:
@@ -19,9 +20,11 @@ def utc_now_iso() -> str:
 def get_db():
     """Get or establish a thread-safe connection to the SQLite database for the current request."""
     if "db" not in g:
-        g.db = sqlite3.connect(DB_PATH)
+        g.db = sqlite3.connect(DB_PATH, timeout=30)
         g.db.row_factory = sqlite3.Row
         g.db.execute("PRAGMA foreign_keys = ON")
+        g.db.execute("PRAGMA busy_timeout = 30000")
+        g.db.execute("PRAGMA journal_mode = WAL")
     return g.db
 
 
