@@ -61,6 +61,13 @@ from core.file_vault import (
     write_vault_file,
 )
 from core.algorithm_recommender import recommend
+from core.advanced_algorithms import (
+    decrypt_chacha20_poly1305,
+    encrypt_chacha20_poly1305,
+    hash_blake2b,
+    hash_blake2s,
+)
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 
 ROOT = Path(__file__).resolve().parent
 INSTANCE = ROOT / "instance"
@@ -312,6 +319,41 @@ def create_aes_key():
     ), 201
 
 
+@app.post("/api/keys/chacha")
+@api_errors
+@require_role(ROLE_OPERATOR, ROLE_ADMIN)
+def create_chacha_key():
+    """Generate a 256-bit ChaCha20-Poly1305 key and store it in the encrypted key vault."""
+    t0 = time.perf_counter()
+    data = request.get_json(force=True) or {}
+    name = (data.get("name") or "ChaCha20-Poly1305 Key").strip()[:80]
+    raw_key = ChaCha20Poly1305.generate_key()
+    fingerprint = compute_fingerprint(raw_key)
+
+    db = get_db()
+    cur = db.execute("""
+        INSERT INTO keys(name, key_type, algorithm, secret_enc, fingerprint, created_by, created_at)
+        VALUES (?, 'SYMMETRIC', 'ChaCha20-Poly1305', ?, ?, ?, ?)
+    """, (name, encrypt_secret(raw_key), fingerprint, get_current_username(), utc_now_iso()))
+    db.commit()
+    key_id = cur.lastrowid
+    duration_ms = (time.perf_counter() - t0) * 1000
+
+    record_audit(
+        "KEY_CREATED",
+        "ChaCha20-Poly1305",
+        "SUCCESS",
+        f"ChaCha20-Poly1305 key #{key_id} ({fingerprint}) created",
+        duration_ms,
+    )
+    return jsonify(
+        message="ChaCha20-Poly1305 key generated successfully.",
+        key_id=key_id,
+        fingerprint=fingerprint,
+        duration_ms=round(duration_ms, 2),
+    ), 201
+
+
 @app.post("/api/keys/rsa")
 @api_errors
 @require_role(ROLE_OPERATOR, ROLE_ADMIN)
@@ -363,12 +405,14 @@ def rotate_key(key_id):
     current_user = get_current_username()
 
     if old["key_type"] == "SYMMETRIC":
-        raw_key = AESGCM.generate_key(bit_length=256)
+        preserve_chacha = old["algorithm"] == "ChaCha20-Poly1305"
+        raw_key = ChaCha20Poly1305.generate_key() if preserve_chacha else AESGCM.generate_key(bit_length=256)
+        algorithm = "ChaCha20-Poly1305" if preserve_chacha else "AES-256-GCM"
         fingerprint = compute_fingerprint(raw_key)
         cur = db.execute("""
             INSERT INTO keys(name, key_type, algorithm, secret_enc, fingerprint, created_by, created_at, rotated_from)
-            VALUES (?, 'SYMMETRIC', 'AES-256-GCM', ?, ?, ?, ?, ?)
-        """, (f"{old['name']} (rotated)", encrypt_secret(raw_key), fingerprint, current_user, utc_now_iso(), key_id))
+            VALUES (?, 'SYMMETRIC', ?, ?, ?, ?, ?, ?)
+        """, (f"{old['name']} (rotated)", algorithm, encrypt_secret(raw_key), fingerprint, current_user, utc_now_iso(), key_id))
         new_id = cur.lastrowid
     else:
         private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -510,6 +554,87 @@ def symmetric_decrypt():
         plaintext=plaintext.decode("utf-8"),
         message="Authenticated decryption successful. Data integrity confirmed.",
         duration_ms=round(duration_ms, 3)
+    )
+
+
+@app.post("/api/chacha/encrypt")
+@app.post("/api/advanced/chacha/encrypt")
+@api_errors
+@require_role(ROLE_OPERATOR, ROLE_ADMIN)
+def chacha_encrypt():
+    """ChaCha20-Poly1305 authenticated encryption for text payloads."""
+    t0 = time.perf_counter()
+    data = request.get_json(force=True) or {}
+    text_content = data.get("text")
+    if not text_content:
+        raise ValueError("Please provide plaintext to encrypt.")
+    key_id = int(data.get("key_id", 0))
+    row = get_key(key_id, expected_type="SYMMETRIC")
+    if row["algorithm"] != "ChaCha20-Poly1305":
+        raise ValueError("The selected key is not a ChaCha20-Poly1305 key.")
+
+    plaintext = text_content.encode("utf-8")
+    nonce, ciphertext = encrypt_chacha20_poly1305(plaintext, secret_for(row))
+    duration_ms = (time.perf_counter() - t0) * 1000
+    record_audit(
+        "CHACHA20_POLY1305_ENCRYPT",
+        "ChaCha20-Poly1305",
+        "SUCCESS",
+        f"Encrypted {len(plaintext)} bytes with Key #{row['id']}",
+        duration_ms,
+    )
+    return jsonify(
+        algorithm="ChaCha20-Poly1305",
+        key_id=row["id"],
+        key_name=row["name"],
+        nonce=b64e(nonce),
+        ciphertext=b64e(ciphertext),
+        input_bytes=len(plaintext),
+        output_bytes=len(ciphertext),
+        duration_ms=round(duration_ms, 3),
+    )
+
+
+@app.post("/api/chacha/decrypt")
+@app.post("/api/advanced/chacha/decrypt")
+@api_errors
+@require_role(ROLE_OPERATOR, ROLE_ADMIN)
+def chacha_decrypt():
+    """ChaCha20-Poly1305 authenticated decryption with tamper rejection."""
+    t0 = time.perf_counter()
+    data = request.get_json(force=True) or {}
+    key_id = int(data.get("key_id", 0))
+    row = get_key(key_id, expected_type="SYMMETRIC", allow_inactive=True)
+    if row["algorithm"] != "ChaCha20-Poly1305":
+        raise ValueError("The selected key is not a ChaCha20-Poly1305 key.")
+    nonce = b64d(data.get("nonce", ""))
+    ciphertext = b64d(data.get("ciphertext", ""))
+    try:
+        plaintext = decrypt_chacha20_poly1305(nonce, ciphertext, secret_for(row))
+    except ValueError as exc:
+        record_ciphertext_tampering(row["id"], "ChaCha20-Poly1305")
+        duration_ms = (time.perf_counter() - t0) * 1000
+        record_audit(
+            "CHACHA20_POLY1305_DECRYPT",
+            "ChaCha20-Poly1305",
+            "FAILURE",
+            f"Decryption failed: tampered ciphertext or wrong Key #{row['id']}",
+            duration_ms,
+        )
+        raise ValueError(str(exc)) from exc
+
+    duration_ms = (time.perf_counter() - t0) * 1000
+    record_audit(
+        "CHACHA20_POLY1305_DECRYPT",
+        "ChaCha20-Poly1305",
+        "SUCCESS",
+        f"Decrypted {len(plaintext)} bytes with Key #{row['id']}",
+        duration_ms,
+    )
+    return jsonify(
+        plaintext=plaintext.decode("utf-8"),
+        message="Authenticated decryption successful. Data integrity confirmed.",
+        duration_ms=round(duration_ms, 3),
     )
 
 
@@ -764,10 +889,35 @@ def verify_signature():
 # MODULE 3: HASHING, INTEGRITY & AVALANCHE EFFECT
 # =====================================================================
 
+@app.post("/api/advanced/blake2")
+@app.post("/api/blake2")
+@api_errors
+def hash_blake2():
+    """Compute BLAKE2b or BLAKE2s for text payloads."""
+    t0 = time.perf_counter()
+    data = request.get_json(force=True) or {}
+    text_content = data.get("text")
+    if text_content is None:
+        raise ValueError("Please provide text to hash.")
+    algorithm = str(data.get("algorithm") or "BLAKE2b").replace("-", "").replace("_", "").lower()
+    payload = text_content.encode("utf-8")
+    if algorithm == "blake2b":
+        digest = hash_blake2b(payload)
+        display_name = "BLAKE2b"
+    elif algorithm == "blake2s":
+        digest = hash_blake2s(payload)
+        display_name = "BLAKE2s"
+    else:
+        raise ValueError("Choose BLAKE2b or BLAKE2s.")
+    duration_ms = (time.perf_counter() - t0) * 1000
+    record_audit("HASH_GENERATE", display_name, "SUCCESS", f"{display_name} hash generated for text payload", duration_ms)
+    return jsonify(algorithm=display_name, hash=digest, duration_ms=round(duration_ms, 3))
+
+
 @app.post("/api/hash")
 @api_errors
 def hash_text():
-    """Compute cryptographic hash digest for text (SHA-256 or SHA-512)."""
+    """Compute a cryptographic hash digest for text."""
     t0 = time.perf_counter()
     data = request.get_json(force=True) or {}
     text_content = data.get("text")
@@ -775,11 +925,16 @@ def hash_text():
         raise ValueError("Please provide text to hash.")
 
     algorithm = (data.get("algorithm") or "SHA-256").upper().replace("_", "-")
-    if algorithm not in ("SHA-256", "SHA-512"):
-        raise ValueError("Unsupported algorithm. Choose SHA-256 or SHA-512.")
+    if algorithm not in ("SHA-256", "SHA-512", "BLAKE2B", "BLAKE2S"):
+        raise ValueError("Unsupported algorithm. Choose SHA-256, SHA-512, BLAKE2b, or BLAKE2s.")
 
-    digest_name = "sha256" if algorithm == "SHA-256" else "sha512"
-    digest = hashlib.new(digest_name, text_content.encode("utf-8")).hexdigest()
+    if algorithm == "BLAKE2B":
+        digest = hash_blake2b(text_content.encode("utf-8"))
+    elif algorithm == "BLAKE2S":
+        digest = hash_blake2s(text_content.encode("utf-8"))
+    else:
+        digest_name = "sha256" if algorithm == "SHA-256" else "sha512"
+        digest = hashlib.new(digest_name, text_content.encode("utf-8")).hexdigest()
     duration_ms = (time.perf_counter() - t0) * 1000
 
     record_audit("HASH_GENERATE", algorithm, "SUCCESS", f"{algorithm} hash generated for text payload", duration_ms)
@@ -803,11 +958,16 @@ def verify_hash():
 
     if text_content is None or not expected_hash:
         raise ValueError("Provide both the input text and the expected hash value.")
-    if algorithm not in ("SHA-256", "SHA-512"):
-        raise ValueError("Choose SHA-256 or SHA-512.")
+    if algorithm not in ("SHA-256", "SHA-512", "BLAKE2B", "BLAKE2S"):
+        raise ValueError("Choose SHA-256, SHA-512, BLAKE2b, or BLAKE2s.")
 
-    digest_name = "sha256" if algorithm == "SHA-256" else "sha512"
-    actual_hash = hashlib.new(digest_name, text_content.encode("utf-8")).hexdigest()
+    if algorithm == "BLAKE2B":
+        actual_hash = hash_blake2b(text_content.encode("utf-8"))
+    elif algorithm == "BLAKE2S":
+        actual_hash = hash_blake2s(text_content.encode("utf-8"))
+    else:
+        digest_name = "sha256" if algorithm == "SHA-256" else "sha512"
+        actual_hash = hashlib.new(digest_name, text_content.encode("utf-8")).hexdigest()
     valid = secrets.compare_digest(actual_hash, expected_hash)
     duration_ms = (time.perf_counter() - t0) * 1000
 
@@ -831,12 +991,17 @@ def hash_file():
 
     if not uploaded or not uploaded.filename:
         raise ValueError("Please select a file to hash.")
-    if algorithm not in ("SHA-256", "SHA-512"):
-        raise ValueError("Choose SHA-256 or SHA-512.")
+    if algorithm not in ("SHA-256", "SHA-512", "BLAKE2B", "BLAKE2S"):
+        raise ValueError("Choose SHA-256, SHA-512, BLAKE2b, or BLAKE2s.")
 
     safe_name = secure_filename(uploaded.filename) or "uploaded-file"
-    digest_name = "sha256" if algorithm == "SHA-256" else "sha512"
-    hasher = hashlib.new(digest_name)
+    if algorithm == "BLAKE2B":
+        hasher = hashlib.blake2b()
+    elif algorithm == "BLAKE2S":
+        hasher = hashlib.blake2s()
+    else:
+        digest_name = "sha256" if algorithm == "SHA-256" else "sha512"
+        hasher = hashlib.new(digest_name)
     size = 0
 
     while True:

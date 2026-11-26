@@ -5,6 +5,7 @@ from typing import Dict, List
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from core.advanced_algorithms import run_advanced_benchmark
 
 LATEST_BENCHMARK_CACHE: Dict = {}
 
@@ -23,7 +24,8 @@ def run_comprehensive_benchmark() -> Dict:
         "symmetric_aes_gcm": [],
         "asymmetric_rsa": {},
         "signatures_rsa_pss": {},
-        "hashing": []
+        "hashing": [],
+        "advanced_algorithms": run_advanced_benchmark()
     }
 
     # 1. Symmetric AES-256-GCM Across Different Payload Sizes

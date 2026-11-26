@@ -259,6 +259,8 @@ async function loadKeys() {
     fillDropdown("aes-decrypt-key", symKeys, "Select AES Key for Decryption", true);
     fillDropdown("file-enc-key", symKeys, "Select AES Key");
     fillDropdown("file-dec-key", symKeys, "Select AES Key", true);
+    fillDropdown("chacha-key", symKeys.filter((k) => k.algorithm === "ChaCha20-Poly1305"), "Select ChaCha20-Poly1305 Key", true);
+    fillDropdown("chacha-decrypt-key", symKeys.filter((k) => k.algorithm === "ChaCha20-Poly1305"), "Select ChaCha20-Poly1305 Key", true);
 
     fillDropdown("rsa-encrypt-key", asymKeys, "Select Recipient's RSA Key Pair");
     fillDropdown("rsa-decrypt-key", asymKeys, "Select RSA Key Pair for Decryption", true);
@@ -321,6 +323,17 @@ $("create-rsa-key")?.addEventListener("click", async () => {
     const r = await post("/api/keys/rsa", { name });
     toast(r.message, "success");
     $("rsa-key-name").value = "";
+    loadKeys();
+    loadStats();
+  } catch (err) { toast(err.message, "error"); }
+});
+
+$("create-chacha-key")?.addEventListener("click", async () => {
+  try {
+    const name = $("chacha-key-name").value.trim();
+    const r = await post("/api/keys/chacha", { name });
+    toast(r.message, "success");
+    $("chacha-key-name").value = "";
     loadKeys();
     loadStats();
   } catch (err) { toast(err.message, "error"); }
@@ -673,6 +686,30 @@ function renderBenchmarkData(data) {
         <td style="color:var(--blue); font-weight:700;">${row.sha512_mb_s} MB/s</td>
       </tr>
     `).join("");
+  }
+
+  if (data.advanced_algorithms) {
+    const chachaTbody = $("bench-chacha-table");
+    if (chachaTbody && data.advanced_algorithms.chacha20_poly1305) {
+      chachaTbody.innerHTML = data.advanced_algorithms.chacha20_poly1305.map((row) => `
+        <tr>
+          <td><strong>${row.size_label}</strong></td>
+          <td>${row.encrypt_ms} ms</td>
+          <td style="color:var(--cyan); font-weight:700;">${row.encrypt_mb_s} MB/s</td>
+          <td>${row.decrypt_ms} ms</td>
+        </tr>
+      `).join("");
+    }
+    const blakeTbody = $("bench-blake-table");
+    if (blakeTbody && data.advanced_algorithms.blake2) {
+      blakeTbody.innerHTML = data.advanced_algorithms.blake2.map((row) => `
+        <tr>
+          <td><strong>${row.size_label}</strong></td>
+          <td style="color:var(--cyan); font-weight:700;">${row.blake2b_mb_s} MB/s</td>
+          <td style="color:var(--blue); font-weight:700;">${row.blake2s_mb_s} MB/s</td>
+        </tr>
+      `).join("");
+    }
   }
 
   // RSA Summary

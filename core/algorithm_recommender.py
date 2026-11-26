@@ -16,6 +16,24 @@ SUPPORTED_SECURITY_LEVELS = {"standard", "high", "maximum"}
 SUPPORTED_PERFORMANCE_LEVELS = {"speed", "balanced", "security"}
 
 ALGORITHMS = {
+    "ChaCha20-Poly1305": {
+        "operation": "symmetric",
+        "module": "advanced",
+        "security": "Authenticated encryption with 256-bit keys and a 96-bit nonce.",
+        "limitation": "Nonce reuse is catastrophic; use one-time random nonces and secure key management.",
+    },
+    "BLAKE2b": {
+        "operation": "hash",
+        "module": "hashing",
+        "security": "Fast 64-byte-capable cryptographic digest, especially on 64-bit platforms.",
+        "limitation": "Not encryption or password storage; interoperability may differ from SHA-2.",
+    },
+    "BLAKE2s": {
+        "operation": "hash",
+        "module": "hashing",
+        "security": "Fast 32-byte-capable cryptographic digest optimized for smaller platforms.",
+        "limitation": "Not encryption or password storage; interoperability may differ from SHA-2.",
+    },
     "AES-256-GCM": {
         "operation": "symmetric",
         "module": "symmetric",
@@ -118,17 +136,17 @@ def recommend(payload: Dict[str, Any], benchmarks: Dict[str, Any]) -> Dict[str, 
     for name, metadata in ALGORITHMS.items():
         compatible = False
         if operation in ("encryption", "decryption", "key_wrapping"):
-            compatible = name in ("AES-256-GCM", "RSA-2048-OAEP-SHA256")
+            compatible = name in ("AES-256-GCM", "ChaCha20-Poly1305", "RSA-2048-OAEP-SHA256")
         elif operation in ("signing", "signature_verification"):
             compatible = name == "RSA-PSS-SHA256"
         elif operation in ("hashing", "integrity"):
-            compatible = name in ("SHA-256", "SHA-512")
+            compatible = name in ("SHA-256", "SHA-512", "BLAKE2b", "BLAKE2s")
 
         if operation in ("encryption", "decryption"):
             if name == "RSA-2048-OAEP-SHA256" and size_bytes > 16 * 1024:
                 compatible = False
-        if operation == "key_wrapping" and name == "RSA-2048-OAEP-SHA256":
-            compatible = True
+        if operation == "key_wrapping":
+            compatible = name in ("AES-256-GCM", "RSA-2048-OAEP-SHA256")
 
         if not compatible:
             continue
@@ -147,6 +165,12 @@ def recommend(payload: Dict[str, Any], benchmarks: Dict[str, Any]) -> Dict[str, 
             else:
                 reasons.append("AES-256-GCM provides confidentiality and authenticated integrity for bulk data.")
             reasons.append("It is the existing vault and symmetric-module algorithm.")
+        elif name == "ChaCha20-Poly1305":
+            score += 12 if performance in ("speed", "balanced") else 4
+            score += 8 if security in ("high", "maximum") else 3
+            score += 6 if size_bytes <= 16 * 1024 else 3
+            reasons.append("ChaCha20-Poly1305 provides authenticated encryption and can perform well on platforms without AES acceleration.")
+            tradeoffs.append("Nonce reuse is unsafe; the implementation generates a fresh random 96-bit nonce.")
         elif name == "RSA-2048-OAEP-SHA256":
             score += 10 if security == "maximum" else 6
             score += 10 if operation == "key_wrapping" else 0
@@ -175,6 +199,11 @@ def recommend(payload: Dict[str, Any], benchmarks: Dict[str, Any]) -> Dict[str, 
             tradeoffs.append("On 32-bit environments it may be slower; SHA-256 is generally the interoperability choice.")
             if performance == "security":
                 score += 2
+        elif name in ("BLAKE2b", "BLAKE2s"):
+            score += 12 if performance == "speed" else 6
+            score += 8 if security in ("high", "maximum") else 4
+            reasons.append(f"{name} is a fast cryptographic digest with a simple keyed-hash design.")
+            tradeoffs.append("It does not provide password hardening and should not replace established protocols without review.")
 
         benchmark = _algorithm_benchmark(name, size_bytes, benchmarks)
         if benchmark:
@@ -249,6 +278,14 @@ def _algorithm_benchmark(name: str, size_bytes: int, benchmarks: Dict[str, Any])
                 "measurement": f"{row.get('encrypt_mb_s', 0)} MB/s encryption",
                 "explanation": f"Local benchmark for the nearest payload ({row.get('size_label')}): AES-GCM measured {row.get('encrypt_mb_s', 0)} MB/s encryption.",
             }
+    if name == "ChaCha20-Poly1305":
+        rows = benchmarks.get("advanced_algorithms", {}).get("chacha20_poly1305") or []
+        row = min(rows, key=lambda item: abs(int(item.get("bytes", 0)) - size_bytes)) if rows else None
+        if row:
+            return {
+                "measurement": f"{row.get('encrypt_mb_s', 0)} MB/s encryption",
+                "explanation": f"Local benchmark for the nearest payload ({row.get('size_label')}): ChaCha20-Poly1305 measured {row.get('encrypt_mb_s', 0)} MB/s encryption.",
+            }
     elif name == "RSA-2048-OAEP-SHA256":
         row = benchmarks.get("asymmetric_rsa") or {}
         if row:
@@ -268,6 +305,15 @@ def _algorithm_benchmark(name: str, size_bytes: int, benchmarks: Dict[str, Any])
         row = min(rows, key=lambda item: abs(int(item.get("bytes", 0)) - size_bytes)) if rows else None
         if row:
             key = "sha256_mb_s" if name == "SHA-256" else "sha512_mb_s"
+            return {
+                "measurement": f"{row.get(key, 0)} MB/s",
+                "explanation": f"Local benchmark for the nearest payload ({row.get('size_label')}): {name} measured {row.get(key, 0)} MB/s.",
+            }
+    elif name in ("BLAKE2b", "BLAKE2s"):
+        rows = benchmarks.get("advanced_algorithms", {}).get("blake2") or []
+        row = min(rows, key=lambda item: abs(int(item.get("bytes", 0)) - size_bytes)) if rows else None
+        if row:
+            key = "blake2b_mb_s" if name == "BLAKE2b" else "blake2s_mb_s"
             return {
                 "measurement": f"{row.get(key, 0)} MB/s",
                 "explanation": f"Local benchmark for the nearest payload ({row.get('size_label')}): {name} measured {row.get(key, 0)} MB/s.",

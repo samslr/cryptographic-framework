@@ -157,6 +157,33 @@
         </div>
 
         <div class="grid-2">
+          <div class="card">
+            <div class="card-title">
+              <span>ChaCha20-Poly1305 Throughput</span>
+              <small>Authenticated Encryption</small>
+            </div>
+            <div class="table-wrapper">
+              <table>
+                <thead><tr><th>PAYLOAD</th><th>ENCRYPT (MS)</th><th>ENCRYPT (MB/S)</th><th>DECRYPT (MS)</th></tr></thead>
+                <tbody id="bench-chacha-table"><tr><td colspan="4">Run benchmark to load measurements...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-title">
+              <span>BLAKE2 Hash Throughput</span>
+              <small>BLAKE2b vs BLAKE2s</small>
+            </div>
+            <div class="table-wrapper">
+              <table>
+                <thead><tr><th>PAYLOAD</th><th>BLAKE2b (MB/S)</th><th>BLAKE2s (MB/S)</th></tr></thead>
+                <tbody id="bench-blake-table"><tr><td colspan="3">Run benchmark to load measurements...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
           <div class="chart-box">
             <div class="card-title">
               <span>Cryptographic Operations Distribution</span>
@@ -407,7 +434,7 @@
               <div class="card-title"><span>Compute Cryptographic Hash</span><small>SHA-256 / SHA-512</small></div>
               <div class="form-group">
                 <label class="form-label">Hash Algorithm</label>
-                <select id="hash-alg"><option>SHA-256</option><option>SHA-512</option></select>
+                <select id="hash-alg"><option>SHA-256</option><option>SHA-512</option><option>BLAKE2b</option><option>BLAKE2s</option></select>
               </div>
               <div class="form-group">
                 <label class="form-label">Input Text Payload</label>
@@ -425,7 +452,7 @@
               <div class="card-title"><span>Verify Data Integrity</span><small>Constant-Time Comparison</small></div>
               <div class="form-group">
                 <label class="form-label">Hash Algorithm</label>
-                <select id="verify-hash-alg"><option>SHA-256</option><option>SHA-512</option></select>
+                <select id="verify-hash-alg"><option>SHA-256</option><option>SHA-512</option><option>BLAKE2b</option><option>BLAKE2s</option></select>
               </div>
               <div class="form-group">
                 <label class="form-label">Received Text</label>
@@ -535,6 +562,14 @@
               <input id="rsa-key-name" placeholder="e.g. Identity-Signing-Pair-2026">
             </div>
             <button class="btn-primary" id="create-rsa-key">Generate RSA-2048 Pair</button>
+          </div>
+          <div class="card">
+            <div class="card-title"><span>Generate ChaCha20-Poly1305 Key</span><small>256-bit Authenticated Encryption</small></div>
+            <div class="form-group">
+              <label class="form-label">Key Alias / Description</label>
+              <input id="chacha-key-name" placeholder="e.g. Mobile-Client-Key-2026">
+            </div>
+            <button class="btn-primary" id="create-chacha-key">Generate ChaCha20-Poly1305 Key</button>
           </div>
         </div>
 
