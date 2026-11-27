@@ -18,6 +18,10 @@ services:
         value: /var/data/master.key
       - key: VAULT_DATA_DIR
         value: /var/data/vault
+      - key: CYBERVAULT_DEMO_MODE
+        value: false
+      - key: CYBERVAULT_DEMO_RESET
+        value: false
     disk:
       name: cybervault-data
       mountPath: /var/data

@@ -105,6 +105,7 @@
         <strong id="page-title">Overview Dashboard</strong>
       </div>
       <div class="topbar-actions">
+        <button class="btn-header btn-sm" id="btn-presentation" title="Enter full-screen presentation mode">Presentation</button>
         <div class="system-badge">
           <span class="pulse-indicator"></span>
           <span>CRYPTOGRAPHIC ENGINE ACTIVE · NIST RECOMMENDED ALGORITHMS</span>
@@ -1296,6 +1297,10 @@
 
 <!-- TOAST CONTAINER -->
 <div class="toast-container" id="toast-container"></div>
+<div class="loading-overlay" id="loading-overlay" aria-live="polite" aria-label="Loading">
+  <div class="loading-spinner"></div>
+  <span>Processing securely...</span>
+</div>
 
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>

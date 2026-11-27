@@ -187,6 +187,8 @@ def init_and_migrate_db():
         conn.execute("CREATE INDEX IF NOT EXISTS idx_vault_owner ON vault_files(owner_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_vault_status ON vault_files(status)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_vault_activity ON vault_activity(created_at)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_operation ON audit_logs(operation_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_security_synthetic ON security_events(synthetic)")
 
         # Ensure any existing keys have computed fingerprints
         existing_keys = conn.execute("SELECT id, key_type, secret_enc, public_pem, fingerprint FROM keys").fetchall()

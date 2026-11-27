@@ -5,6 +5,7 @@ clean sample keys and seed user accounts for demonstration.
 """
 
 import shutil
+import os
 import sqlite3
 import time
 from datetime import datetime, timezone
@@ -19,6 +20,8 @@ from core.database import DB_PATH, INSTANCE_DIR, seed_configured_admin
 
 
 def reset_demo_database():
+    if os.environ.get("CYBERVAULT_DEMO_RESET", "").lower() not in ("1", "true", "yes"):
+        raise RuntimeError("Refusing demo reset: set CYBERVAULT_DEMO_RESET=1 after taking a backup.")
     print("=" * 60)
     print("CYBERVAULT DEMO DATABASE INITIALIZATION")
     print("=" * 60)
@@ -37,13 +40,9 @@ def reset_demo_database():
     conn.execute("PRAGMA foreign_keys = ON")
 
     with conn:
-        # Recreate tables cleanly
-        conn.execute("DROP TABLE IF EXISTS audit_logs")
-        conn.execute("DROP TABLE IF EXISTS keys")
-        conn.execute("DROP TABLE IF EXISTS users")
-
+        # Preserve existing tables and records; add demo-only schema if absent.
         conn.execute("""
-            CREATE TABLE users (
+            CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
@@ -54,7 +53,7 @@ def reset_demo_database():
         """)
 
         conn.execute("""
-            CREATE TABLE keys (
+            CREATE TABLE IF NOT EXISTS keys (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL,
                 key_type TEXT NOT NULL,
@@ -72,7 +71,7 @@ def reset_demo_database():
         """)
 
         conn.execute("""
-            CREATE TABLE audit_logs (
+            CREATE TABLE IF NOT EXISTS audit_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 operation_id TEXT NOT NULL,
                 user_id TEXT NOT NULL,

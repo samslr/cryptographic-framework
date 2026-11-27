@@ -331,15 +331,25 @@ Follow this step-by-step procedure during academic evaluations or project presen
 To prepare a clean database for an exam or demonstration without deleting existing keys or logs, use the safe reset utility:
 
 ```powershell
+$env:CYBERVAULT_DEMO_RESET="1"
 python reset_demo_db.py
 ```
 
 This utility will:
 1. Automatically create a safety backup of your existing database:
    `instance/framework.sqlite3.backup_YYYYMMDD_HHMMSS`
-2. Initialize fresh database tables with zero data corruption.
-3. Re-seed default accounts (`admin`, `operator`, `auditor`).
-4. Generate one sample active AES-256 key and one sample active RSA-2048 key pair.
+2. Preserve existing tables and records.
+3. Add missing schema only.
+4. Generate isolated demonstration data where explicitly implemented.
+
+Public demonstration mode is separate and disabled by default:
+
+```powershell
+$env:CYBERVAULT_DEMO_MODE="1"
+python app.py
+```
+
+The public demo session is Viewer-only and cannot generate keys, rotate or delete keys, upload private vault files, create signed checkpoints, or run administrator-only simulations.
 
 ---
 

@@ -67,6 +67,13 @@ def get_current_user():
     user_data = session.get("user")
     if not isinstance(user_data, dict):
         return None
+    if session.get("demo") is True:
+        g.current_user = {
+            "id": 0,
+            "username": "faculty-demo",
+            "role": ROLE_VIEWER,
+        }
+        return g.current_user
 
     from core.database import get_db
 

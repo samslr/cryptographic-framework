@@ -96,6 +96,7 @@ app.config["SECRET_KEY"] = os.environ.get("FLASK_SECRET_KEY", secrets.token_hex(
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = os.environ.get("APP_ENV", "").lower() in ("production", "prod")
+app.config["PERMANENT_SESSION_LIFETIME"] = 30 * 60
 
 # Auto-close database connection per request
 app.teardown_appcontext(close_db)
@@ -287,6 +288,26 @@ def current_user_info():
         authenticated=False,
         user={"username": "guest", "role": ROLE_VIEWER},
         csrf_token=csrf_token
+    )
+
+
+@app.post("/api/demo/session")
+@api_errors
+def create_demo_session():
+    """Create a short-lived Viewer-only presentation session."""
+    if os.environ.get("CYBERVAULT_DEMO_MODE", "").lower() not in ("1", "true", "yes"):
+        raise ValueError("Public demonstration mode is disabled.")
+    session.clear()
+    session.permanent = True
+    session["user"] = {"id": 0, "username": "faculty-demo", "role": ROLE_VIEWER}
+    session["demo"] = True
+    csrf_token = generate_csrf_token()
+    record_audit("DEMO_SESSION_STARTED", "SECURITY", "SUCCESS", "Restricted synthetic faculty demonstration session created")
+    return jsonify(
+        message="Restricted public demonstration session activated.",
+        user=session["user"],
+        csrf_token=csrf_token,
+        demo=True,
     )
 
 

@@ -92,12 +92,37 @@ function switchTab(tabId) {
 }
 
 document.querySelectorAll("[data-tab]").forEach((btn) => {
-  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  btn.addEventListener("click", () => {
+    switchTab(btn.dataset.tab);
+    if (window.matchMedia("(max-width: 700px)").matches) {
+      $("sidebar").classList.remove("mobile-open");
+    }
+  });
 });
 
 // Sidebar Toggle
 $("toggle-sidebar")?.addEventListener("click", () => {
-  $("sidebar").classList.toggle("collapsed");
+  if (window.matchMedia("(max-width: 700px)").matches) {
+    $("sidebar").classList.toggle("mobile-open");
+  } else {
+    $("sidebar").classList.toggle("collapsed");
+  }
+});
+
+$("btn-presentation")?.addEventListener("click", async () => {
+  document.body.classList.toggle("presentation-mode");
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else if (document.body.classList.contains("presentation-mode")) {
+      await document.documentElement.requestFullscreen();
+    }
+  } catch (err) {
+    toast("Fullscreen unavailable; presentation layout remains active.", "info");
+  }
+  toast(document.body.classList.contains("presentation-mode")
+    ? "Presentation mode enabled."
+    : "Presentation mode disabled.", "success");
 });
 
 // Sub-Tab Switcher
@@ -654,6 +679,7 @@ async function loadBenchmarks() {
 
 $("btn-run-benchmark")?.addEventListener("click", async () => {
   try {
+    $("loading-overlay")?.classList.add("show");
     $("benchmark-status").textContent = "Executing CPU benchmarks on server...";
     toast("Running real cryptographic hardware benchmarks...", "info");
     const data = await post("/api/benchmarks/run", {});
@@ -663,6 +689,8 @@ $("btn-run-benchmark")?.addEventListener("click", async () => {
   } catch (err) {
     $("benchmark-status").textContent = "Benchmark failed.";
     toast(err.message, "error");
+  } finally {
+    $("loading-overlay")?.classList.remove("show");
   }
 });
 
@@ -1016,20 +1044,24 @@ async function loadPostQuantumBenchmark() {
 
 $("btn-pq-kem-create")?.addEventListener("click", async () => {
   try {
+    $("loading-overlay")?.classList.add("show");
     const r = await post("/api/keys/ml-kem", { name: $("pq-key-name").value });
     $("pq-key-result").textContent = `${r.message} Fingerprint: ${r.fingerprint}`;
     toast(r.message, "success");
     loadKeys();
   } catch (err) { toast(err.message, "error"); }
+  finally { $("loading-overlay")?.classList.remove("show"); }
 });
 
 $("btn-pq-dsa-create")?.addEventListener("click", async () => {
   try {
+    $("loading-overlay")?.classList.add("show");
     const r = await post("/api/keys/ml-dsa", { name: $("pq-key-name").value });
     $("pq-key-result").textContent = `${r.message} Fingerprint: ${r.fingerprint}`;
     toast(r.message, "success");
     loadKeys();
   } catch (err) { toast(err.message, "error"); }
+  finally { $("loading-overlay")?.classList.remove("show"); }
 });
 
 $("btn-pq-hybrid-encrypt")?.addEventListener("click", async () => {
