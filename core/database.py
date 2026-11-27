@@ -103,6 +103,30 @@ def init_and_migrate_db():
             conn.execute("ALTER TABLE audit_logs ADD COLUMN status TEXT DEFAULT 'SUCCESS'")
         if "duration_ms" not in audit_cols:
             conn.execute("ALTER TABLE audit_logs ADD COLUMN duration_ms REAL DEFAULT 0.0")
+        if "previous_hash" not in audit_cols:
+            conn.execute("ALTER TABLE audit_logs ADD COLUMN previous_hash TEXT NOT NULL DEFAULT ''")
+        if "current_hash" not in audit_cols:
+            conn.execute("ALTER TABLE audit_logs ADD COLUMN current_hash TEXT NOT NULL DEFAULT ''")
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS audit_checkpoints (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                checkpoint_uuid TEXT NOT NULL UNIQUE,
+                from_record_id INTEGER NOT NULL,
+                to_record_id INTEGER NOT NULL,
+                record_count INTEGER NOT NULL,
+                chain_head_hash TEXT NOT NULL,
+                merkle_or_chain_digest TEXT NOT NULL,
+                signature_b64 TEXT NOT NULL,
+                public_key_b64 TEXT NOT NULL,
+                anchor_b64 TEXT NOT NULL,
+                anchor_sha256 TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                created_by TEXT NOT NULL
+            )
+            """
+        )
 
         # 4. Security threat events
         conn.execute("""

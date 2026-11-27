@@ -786,6 +786,45 @@ document.querySelectorAll(".pipeline-node").forEach((node) => {
   });
 });
 
+async function verifyAuditIntegrity(showToast = true) {
+  try {
+    const data = await api("/api/audit/integrity");
+    const status = $("audit-integrity-status");
+    if (status) {
+      status.textContent = data.status;
+      status.className = `status-badge ${data.valid ? "success" : "failure"}`;
+    }
+    const chart = $("audit-chain-visualization");
+    if (chart) {
+      chart.innerHTML = `
+        <div class="recommendation-chart-row"><span>Verified records</span><strong>${data.valid_count}/${data.record_count}</strong></div>
+        <div class="recommendation-chart-row"><span>Integrity issues</span><strong>${data.issue_count}</strong></div>
+        <div class="recommendation-chart-row"><span>Chain head</span><strong class="mono">${escapeHtml((data.chain_head || "").slice(0, 24))}...</strong></div>
+      `;
+    }
+    if (showToast) toast(data.valid ? "Audit chain verified." : "Audit chain tampering detected.", data.valid ? "success" : "error");
+    return data;
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+$("btn-audit-verify")?.addEventListener("click", () => verifyAuditIntegrity(true));
+$("btn-audit-checkpoint")?.addEventListener("click", async () => {
+  try {
+    const data = await post("/api/audit/checkpoint", {});
+    toast(`Signed checkpoint ${data.checkpoint.checkpoint_uuid.slice(0, 8)} created.`, "success");
+  } catch (err) { toast(err.message, "error"); }
+});
+$("btn-audit-tamper-demo")?.addEventListener("click", async () => {
+  if (!confirm("Run an isolated synthetic audit-tampering demonstration? This does not alter real application data.")) return;
+  try {
+    const data = await post("/api/audit/tamper-demo", { scenario: "modify" });
+    await verifyAuditIntegrity(false);
+    toast("Synthetic tampering detected by actual verification.", "error");
+  } catch (err) { toast(err.message, "error"); }
+});
+
 // --- System Tool: Audit Logs Console ---
 async function loadAudit() {
   try {

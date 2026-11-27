@@ -1,4 +1,5 @@
 import base64
+import csv
 import hashlib
 import io
 import os
@@ -15,6 +16,13 @@ from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
 from core.audit import export_audit_csv, query_audit_logs, record_audit
+from core.audit_integrity import (
+    backfill_audit_chain,
+    create_audit_checkpoint,
+    export_audit_integrity_json,
+    verify_audit_chain,
+    verify_latest_checkpoint,
+)
 from core.crypto_benchmarks import get_latest_benchmark, run_comprehensive_benchmark
 from core.crypto_integrity import compute_avalanche, flip_one_bit
 from core.crypto_symmetric import decrypt_file_payload, encrypt_file_payload
@@ -47,6 +55,7 @@ from core.threat_detection import (
     incident_report,
     query_security_events,
     record_ciphertext_tampering,
+    record_security_event,
     record_failed_login,
     simulate_scenario,
     threat_summary,
@@ -1608,6 +1617,113 @@ def export_audit():
         mimetype="text/csv",
         headers={"Content-Disposition": f"attachment; filename=audit_trail_{int(time.time())}.csv"}
     )
+
+
+@app.get("/api/audit/integrity")
+@api_errors
+@require_role(ROLE_VIEWER, ROLE_OPERATOR, ROLE_ADMIN)
+def audit_integrity():
+    backfill_audit_chain()
+    return jsonify(verify_audit_chain())
+
+
+@app.post("/api/audit/checkpoint")
+@api_errors
+@require_role(ROLE_ADMIN)
+def audit_checkpoint():
+    backfill_audit_chain()
+    record_audit("AUDIT_CHECKPOINT_REQUEST", "ED25519/SHA-256", "SUCCESS", "Administrator requested a signed audit checkpoint")
+    backfill_audit_chain()
+    checkpoint = create_audit_checkpoint()
+    return jsonify(checkpoint=checkpoint)
+
+
+@app.get("/api/audit/checkpoint/verify")
+@api_errors
+@require_role(ROLE_VIEWER, ROLE_OPERATOR, ROLE_ADMIN)
+def audit_checkpoint_verify():
+    backfill_audit_chain()
+    return jsonify(verify_latest_checkpoint())
+
+
+@app.get("/api/audit/report/json")
+@api_errors
+@require_role(ROLE_ADMIN)
+def audit_report_json():
+    backfill_audit_chain()
+    return jsonify(export_audit_integrity_json())
+
+
+@app.get("/api/audit/report/csv")
+@require_role(ROLE_ADMIN)
+def audit_report_csv():
+    backfill_audit_chain()
+    report = export_audit_integrity_json()
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Record ID", "Operation ID", "User", "Action", "Algorithm", "Status", "Details", "Timestamp", "Previous Hash", "Current Hash"])
+    for row in report["records"]:
+        writer.writerow([
+            row["id"], row["operation_id"], row["user_id"], row["action"], row["algorithm"],
+            row["status"], row["details"], row["created_at"], row["previous_hash"], row["current_hash"],
+        ])
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=tamper_evident_audit_{int(time.time())}.csv"},
+    )
+
+
+@app.post("/api/audit/tamper-demo")
+@api_errors
+@require_role(ROLE_ADMIN)
+def audit_tamper_demo():
+    data = request.get_json(force=True) or {}
+    scenario = str(data.get("scenario") or "modify").strip().lower()
+    db = get_db()
+    backfill_audit_chain()
+    if scenario not in ("modify", "delete", "reorder"):
+        raise ValueError("scenario must be modify, delete, or reorder.")
+
+    op_id = record_audit(
+        "AUDIT_TAMPER_DEMO",
+        "SHA-256",
+        "FAILURE",
+        f"Administrator-controlled isolated synthetic audit {scenario} demonstration.",
+    )
+    row = db.execute("SELECT * FROM audit_logs WHERE operation_id=?", (op_id,)).fetchone()
+
+    if scenario == "modify":
+        db.execute("UPDATE audit_logs SET details='Synthetic record modified after verification.' WHERE id=?", (row["id"],))
+    elif scenario == "delete":
+        db.execute("DELETE FROM audit_logs WHERE id=?", (row["id"],))
+    else:
+        neighbors = db.execute(
+            "SELECT id, previous_hash, current_hash FROM audit_logs "
+            "WHERE id < ? ORDER BY id DESC LIMIT 2",
+            (row["id"],),
+        ).fetchall()
+        if len(neighbors) == 2:
+            first, second = neighbors
+            db.execute(
+                "UPDATE audit_logs SET previous_hash=? WHERE id=?",
+                (second["previous_hash"], first["id"]),
+            )
+            db.execute(
+                "UPDATE audit_logs SET previous_hash=? WHERE id=?",
+                (first["previous_hash"], second["id"]),
+            )
+
+    db.commit()
+    record_security_event(
+        "AUDIT_INTEGRITY_VIOLATION",
+        "Synthetic audit tampering demonstration",
+        f"Administrator initiated an isolated synthetic {scenario} demonstration.",
+        95,
+        synthetic=True,
+    )
+    result = verify_audit_chain()
+    return jsonify(message="Synthetic audit tampering demonstration completed.", verification=result), 201
 
 
 @app.get("/api/stats")

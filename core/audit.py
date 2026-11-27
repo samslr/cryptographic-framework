@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import io
 import uuid
 from typing import Dict, List, Optional, Tuple
@@ -24,14 +25,48 @@ def record_audit(
     clean_details = (details or "")[:500]
 
     try:
+        from core.audit_integrity import backfill_audit_chain
+        backfill_audit_chain()
         db = get_db()
-        db.execute(
+        last = db.execute(
+            "SELECT current_hash FROM audit_logs ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        previous_hash = last["current_hash"] if last and last["current_hash"] else "0" * 64
+        row = {
+            "id": None,
+            "operation_id": op_id,
+            "user_id": username,
+            "action": action,
+            "algorithm": algorithm,
+            "status": status,
+            "duration_ms": round(duration_ms, 3),
+            "details": clean_details,
+            "created_at": utc_now_iso(),
+            "previous_hash": previous_hash,
+        }
+        cur = db.execute(
             """
-            INSERT INTO audit_logs(operation_id, user_id, action, algorithm, status, duration_ms, details, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO audit_logs(operation_id, user_id, action, algorithm, status, duration_ms, details, created_at, previous_hash, current_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (op_id, username, action, algorithm, status, round(duration_ms, 3), clean_details, utc_now_iso())
+            (op_id, username, action, algorithm, status, round(duration_ms, 3), clean_details, row["created_at"], previous_hash, "0" * 64)
         )
+        record_id = cur.lastrowid
+        row["id"] = record_id
+        canonical = "\0".join([
+            str(record_id),
+            row["operation_id"],
+            row["user_id"],
+            row["action"],
+            row["algorithm"],
+            row["status"],
+            str(row["duration_ms"]),
+            row["details"],
+            row["created_at"],
+            row["previous_hash"],
+        ])
+        current_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        db.execute("UPDATE audit_logs SET current_hash=? WHERE id=?", (current_hash, record_id))
         db.commit()
     except Exception as exc:
         raise RuntimeError("Audit log persistence failed.") from exc
