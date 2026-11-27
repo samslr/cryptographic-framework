@@ -112,14 +112,14 @@ CyberVault provides a unified operations console inspired by modern Security Ope
 - **Lifecycle Tracking:** Keys transition from `ACTIVE` to `ROTATED`. Rotated keys cannot be used for new encryptions but remain available for historical decryption.
 - **Safe Key Deletion:** Key deletion requires explicit two-step modal confirmation, preventing accidental loss of decryption capability.
 
-### Module 05: Cryptographic Performance Analytics
+### Advanced Security / Analytics: Cryptographic Performance Analytics
 - **Genuine Hardware Benchmarks:** Measures actual CPU execution time across 1 KB, 64 KB, 512 KB, and 1 MB blocks.
 - **Objective Evaluation:** Benchmarks algorithms according to their purpose (AES-GCM throughput, RSA hybrid latency, signature operations per second, SHA-256 vs SHA-512 throughput) without misleading cross-algorithm rankings.
 
-### Module 06: System Architecture Visualizer
+### System Tool: System Architecture Visualizer
 - **Interactive 7-Stage Pipeline:** Visualizes the journey of data through UI, API, RBAC, Crypto, Key Vault, Database, and Audit Trail. Clickable nodes display security standards and implementation parameters.
 
-### Module 07: Audit Trail & Compliance
+### System Tool: Audit Trail & Compliance
 - **Forensic Traceability:** Every cryptographic event records a UUID4 operation ID, user identity, action, algorithm, duration in milliseconds, and status (`SUCCESS` / `FAILURE`).
 - **Compliance Export:** Full audit trail can be filtered, searched, and exported to CSV.
 
@@ -279,7 +279,7 @@ Follow this step-by-step procedure during academic evaluations or project presen
 ### Step 1: System Startup & Architecture Briefing
 1. Launch the platform using `start.bat` or `python app.py`.
 2. Open `http://127.0.0.1:5000`. Show that the application loads into the **Overview Dashboard** with active telemetry.
-3. Navigate to **06 · System Architecture** to walk the evaluator through the 7-stage data pipeline (UI ➔ Flask API ➔ RBAC ➔ Crypto Engine ➔ Key Vault ➔ SQLite ➔ Audit Trail). Click on the nodes to display algorithm standards (NIST SP 800-38D, RFC 8017).
+3. Navigate to **System Architecture** to walk the evaluator through the 7-stage data pipeline (UI ➔ Flask API ➔ RBAC ➔ Crypto Engine ➔ Key Vault ➔ SQLite ➔ Audit Trail). Click on the nodes to display algorithm standards (NIST SP 800-38D, RFC 8017).
 
 ### Step 2: Role-Based Access Control (RBAC) Demonstration
 1. Note the active role in the topbar (`Role: Administrator`).
@@ -314,12 +314,12 @@ Follow this step-by-step procedure during academic evaluations or project presen
 3. Click **Rotate** on an active key. Explain that the old key transitions to `ROTATED` (retained for decrypting historical records) while a new child key is generated.
 4. Click **Delete** on a key to demonstrate the safety confirmation modal explaining data recovery risks.
 
-### Step 7: Module 05 — Hardware Performance Benchmarks
-1. Navigate to **05 · Crypto Benchmarks**.
+### Step 7: System Tool — Hardware Performance Benchmarks
+1. Navigate to **Crypto Benchmarks**.
 2. Click **⚡ Run Hardware Benchmark**. Show the real CPU measurements populate: AES-GCM throughput across 1 KB to 1 MB blocks (reaching >1,500 MB/s), RSA keygen latency (~17 ms), and RSA-PSS signature verification throughput (~17,000 ops/sec).
 
-### Step 8: Module 07 — Forensic Audit Trail & CSV Export
-1. Navigate to **07 · Audit Trail & Logs**.
+### Step 8: System Tool — Forensic Audit Trail & CSV Export
+1. Navigate to **Audit Trail & Logs**.
 2. Show that every action just performed (encryption, decryption, signing, verification, login, rotation) has an immutable trace with a UUID4 operation ID and duration.
 3. Filter by `SUCCESS` or `FAILURE` to show failed tamper attempts.
 4. Click **Export CSV** to download the structured forensic log file.
