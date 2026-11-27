@@ -15,6 +15,7 @@ def test_dashboard_uses_three_academic_navigation_sections(client):
     assert "Threat Monitoring" in html
     assert "Secure File Vault" in html
     assert "Algorithm Recommender" in html
+    assert "Post-Quantum Cryptography" in html
     assert "Crypto Benchmarks" in html
     assert "System Architecture" in html
     assert "Audit Trail &amp; Logs" in html

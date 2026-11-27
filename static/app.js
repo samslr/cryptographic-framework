@@ -8,6 +8,8 @@ let activeCsrfToken = "";
 let currentSessionUser = null;
 let pendingDeleteKeyId = null;
 let auditPagination = { offset: 0, limit: 25, total: 0 };
+let pqHybridPackage = null;
+let pqSignature = null;
 
 // --- Toast Notification Engine ---
 function toast(message, type = "info") {
@@ -74,7 +76,8 @@ function switchTab(tabId) {
     audit: "Audit Trail & Logs",
     threats: "Threat Monitoring",
     vault: "Secure File Vault",
-    recommender: "Algorithm Recommender"
+    recommender: "Algorithm Recommender",
+    postquantum: "Post-Quantum Cryptography"
   };
   $("page-title").textContent = titles[tabId] || "Overview Dashboard";
 
@@ -85,6 +88,7 @@ function switchTab(tabId) {
   if (tabId === "threats") loadThreats();
   if (tabId === "vault") loadVault();
   if (tabId === "recommender") loadRecommendationBenchmarks();
+  if (tabId === "postquantum") { loadKeys(); loadPostQuantumBenchmark(); }
 }
 
 document.querySelectorAll("[data-tab]").forEach((btn) => {
@@ -266,6 +270,8 @@ async function loadKeys() {
     fillDropdown("rsa-decrypt-key", asymKeys, "Select RSA Key Pair for Decryption", true);
     fillDropdown("sign-key", asymKeys, "Select Signing Key Pair");
     fillDropdown("verify-key", asymKeys, "Select Verification Public Key", true);
+    fillDropdown("pq-kem-key", asymKeys.filter((k) => k.algorithm === "ML-KEM-768"), "Select ML-KEM-768 Key");
+    fillDropdown("pq-dsa-key", asymKeys.filter((k) => k.algorithm === "ML-DSA-65"), "Select ML-DSA-65 Key");
 
     const tbody = $("keys-table");
     if (!keys || !keys.length) {
@@ -944,6 +950,96 @@ function recommendationModuleLabel(moduleName) {
     hashing: "03 · Hashing & Integrity"
   }[moduleName] || "Operations Dashboard";
 }
+
+async function loadPostQuantumBenchmark() {
+  try {
+    const data = await api("/api/benchmarks/latest");
+    const pq = data.post_quantum;
+    if (!pq) {
+      $("pq-benchmark-status").textContent = "No PQ measurement available";
+      return;
+    }
+    $("pq-benchmark-status").textContent = `Actual ${pq.library} measurements`;
+    $("pq-benchmark-chart").innerHTML = `
+      <div class="recommendation-chart-row"><span>ML-KEM-768 key generation</span><strong>${pq.ml_kem_768.keygen_ms} ms</strong></div>
+      <div class="recommendation-chart-row"><span>ML-KEM-768 encapsulation</span><strong>${pq.ml_kem_768.encapsulate_ms} ms</strong></div>
+      <div class="recommendation-chart-row"><span>ML-KEM-768 decapsulation</span><strong>${pq.ml_kem_768.decapsulate_ms} ms</strong></div>
+      <div class="recommendation-chart-row"><span>ML-DSA-65 key generation</span><strong>${pq.ml_dsa65.keygen_ms} ms</strong></div>
+      <div class="recommendation-chart-row"><span>ML-DSA-65 signing</span><strong>${pq.ml_dsa65.sign_ms} ms</strong></div>
+      <div class="recommendation-chart-row"><span>ML-DSA-65 verification</span><strong>${pq.ml_dsa65.verify_ms} ms</strong></div>
+      <div class="recommendation-chart-row"><span>RSA-2048 classical key generation</span><strong>${pq.classical_rsa2048.keygen_ms} ms</strong></div>
+      <p>${escapeHtml(pq.disclaimer)}</p>
+    `;
+  } catch (err) {
+    $("pq-benchmark-status").textContent = "Measurement unavailable";
+  }
+}
+
+$("btn-pq-kem-create")?.addEventListener("click", async () => {
+  try {
+    const r = await post("/api/keys/ml-kem", { name: $("pq-key-name").value });
+    $("pq-key-result").textContent = `${r.message} Fingerprint: ${r.fingerprint}`;
+    toast(r.message, "success");
+    loadKeys();
+  } catch (err) { toast(err.message, "error"); }
+});
+
+$("btn-pq-dsa-create")?.addEventListener("click", async () => {
+  try {
+    const r = await post("/api/keys/ml-dsa", { name: $("pq-key-name").value });
+    $("pq-key-result").textContent = `${r.message} Fingerprint: ${r.fingerprint}`;
+    toast(r.message, "success");
+    loadKeys();
+  } catch (err) { toast(err.message, "error"); }
+});
+
+$("btn-pq-hybrid-encrypt")?.addEventListener("click", async () => {
+  try {
+    pqHybridPackage = await post("/api/pq/hybrid/encrypt", {
+      key_id: $("pq-kem-key").value,
+      text: $("pq-hybrid-text").value,
+    });
+    $("pq-hybrid-result").textContent =
+      `Encrypted ${$("pq-hybrid-text").value.length} characters. KEM ciphertext: ${pqHybridPackage.kem_ciphertext.length} Base64 characters.`;
+    toast("ML-KEM-768/AES-256-GCM encryption completed.", "success");
+  } catch (err) { toast(err.message, "error"); }
+});
+
+$("btn-pq-hybrid-decrypt")?.addEventListener("click", async () => {
+  if (!pqHybridPackage) return toast("Encrypt a plaintext package first.", "error");
+  try {
+    const r = await post("/api/pq/hybrid/decrypt", {
+      key_id: $("pq-kem-key").value,
+      ...pqHybridPackage,
+    });
+    $("pq-hybrid-result").textContent = `Decryption verified: ${r.plaintext}`;
+    toast("Hybrid decryption and AES-GCM authentication succeeded.", "success");
+  } catch (err) { toast(err.message, "error"); }
+});
+
+$("btn-pq-dsa-sign")?.addEventListener("click", async () => {
+  try {
+    pqSignature = await post("/api/pq/ml-dsa/sign", {
+      key_id: $("pq-dsa-key").value,
+      text: $("pq-dsa-text").value,
+    });
+    $("pq-dsa-result").textContent = `ML-DSA-65 signature created (${pqSignature.signature.length} Base64 characters).`;
+    toast("ML-DSA-65 signature created.", "success");
+  } catch (err) { toast(err.message, "error"); }
+});
+
+$("btn-pq-dsa-verify")?.addEventListener("click", async () => {
+  if (!pqSignature) return toast("Sign a message first.", "error");
+  try {
+    const r = await post("/api/pq/ml-dsa/verify", {
+      key_id: $("pq-dsa-key").value,
+      text: pqSignature.message,
+      signature: pqSignature.signature,
+    });
+    $("pq-dsa-result").textContent = r.valid ? "Signature valid." : "Signature invalid.";
+    toast(r.valid ? "ML-DSA-65 signature verified." : "ML-DSA-65 signature invalid.", r.valid ? "success" : "error");
+  } catch (err) { toast(err.message, "error"); }
+});
 
 $("btn-run-recommendation")?.addEventListener("click", async () => {
   const size = Number($("recommend-size")?.value || 0);

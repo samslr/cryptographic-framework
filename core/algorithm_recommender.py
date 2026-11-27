@@ -16,6 +16,18 @@ SUPPORTED_SECURITY_LEVELS = {"standard", "high", "maximum"}
 SUPPORTED_PERFORMANCE_LEVELS = {"speed", "balanced", "security"}
 
 ALGORITHMS = {
+    "ML-KEM-768": {
+        "operation": "asymmetric",
+        "module": "advanced",
+        "security": "FIPS 203 key encapsulation mechanism for quantum-resistant hybrid encryption.",
+        "limitation": "Use with HKDF and authenticated encryption for payloads; ML-KEM does not directly encrypt arbitrary bulk data.",
+    },
+    "ML-DSA-65": {
+        "operation": "signature",
+        "module": "advanced",
+        "security": "FIPS 204 lattice-based digital signatures at a high security level.",
+        "limitation": "Does not provide confidentiality and produces larger signatures than many classical algorithms.",
+    },
     "ChaCha20-Poly1305": {
         "operation": "symmetric",
         "module": "advanced",
@@ -136,9 +148,9 @@ def recommend(payload: Dict[str, Any], benchmarks: Dict[str, Any]) -> Dict[str, 
     for name, metadata in ALGORITHMS.items():
         compatible = False
         if operation in ("encryption", "decryption", "key_wrapping"):
-            compatible = name in ("AES-256-GCM", "ChaCha20-Poly1305", "RSA-2048-OAEP-SHA256")
+            compatible = name in ("AES-256-GCM", "ChaCha20-Poly1305", "RSA-2048-OAEP-SHA256", "ML-KEM-768")
         elif operation in ("signing", "signature_verification"):
-            compatible = name == "RSA-PSS-SHA256"
+            compatible = name in ("RSA-PSS-SHA256", "ML-DSA-65")
         elif operation in ("hashing", "integrity"):
             compatible = name in ("SHA-256", "SHA-512", "BLAKE2b", "BLAKE2s")
 
@@ -165,6 +177,15 @@ def recommend(payload: Dict[str, Any], benchmarks: Dict[str, Any]) -> Dict[str, 
             else:
                 reasons.append("AES-256-GCM provides confidentiality and authenticated integrity for bulk data.")
             reasons.append("It is the existing vault and symmetric-module algorithm.")
+        elif name == "ML-KEM-768":
+            score += 18 if security == "maximum" else 8
+            score -= 8 if performance == "speed" else 2
+            reasons.append("ML-KEM-768 provides a standardized post-quantum key encapsulation mechanism.")
+            tradeoffs.append("It must be combined with HKDF-SHA256 and AES-256-GCM for bulk payload confidentiality.")
+        elif name == "ML-DSA-65":
+            score += 8 if security == "maximum" else 4
+            reasons.append("ML-DSA-65 provides standardized post-quantum digital signatures.")
+            tradeoffs.append("Signature and public-key sizes are larger than RSA or ECDSA signatures.")
         elif name == "ChaCha20-Poly1305":
             score += 12 if performance in ("speed", "balanced") else 4
             score += 8 if security in ("high", "maximum") else 3
@@ -270,6 +291,21 @@ def recommend(payload: Dict[str, Any], benchmarks: Dict[str, Any]) -> Dict[str, 
 def _algorithm_benchmark(name: str, size_bytes: int, benchmarks: Dict[str, Any]):
     if not benchmarks:
         return None
+    post_quantum = benchmarks.get("post_quantum") or {}
+    if name == "ML-KEM-768":
+        row = post_quantum.get("ml_kem_768") or {}
+        if row:
+            return {
+                "measurement": f"{row.get('encapsulate_ms', 0)} ms encapsulation",
+                "explanation": f"Local benchmark measured {row.get('encapsulate_ms', 0)} ms for ML-KEM-768 encapsulation.",
+            }
+    if name == "ML-DSA-65":
+        row = post_quantum.get("ml_dsa65") or {}
+        if row:
+            return {
+                "measurement": f"{row.get('sign_ms', 0)} ms signing",
+                "explanation": f"Local benchmark measured {row.get('sign_ms', 0)} ms for ML-DSA-65 signing.",
+            }
     if name == "AES-256-GCM":
         rows = benchmarks.get("symmetric_aes_gcm") or []
         row = min(rows, key=lambda item: abs(int(item.get("bytes", 0)) - size_bytes)) if rows else None

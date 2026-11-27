@@ -60,6 +60,10 @@
           <div class="nav-icon">◇</div>
           <span>Algorithm Recommender</span>
         </button>
+        <button class="nav-item" data-tab="postquantum">
+          <div class="nav-icon">⌬</div>
+          <span>Post-Quantum Cryptography</span>
+        </button>
       </div>
       <div class="nav-group">
         <div class="nav-group-label">System Tools &amp; Analytics</div>
@@ -1117,6 +1121,79 @@
                 <tr><td colspan="6">Complete a recommendation request.</td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================== -->
+      <!-- ADVANCED SECURITY: POST-QUANTUM CRYPTOGRAPHY -->
+      <!-- ======================================================== -->
+      <section class="panel" id="postquantum">
+        <div class="page-intro">
+          <div class="eyebrow">ADVANCED SECURITY FEATURE · FIPS 203 / FIPS 204</div>
+          <h1>Post-Quantum Cryptography</h1>
+          <p>ML-KEM-768 key encapsulation and ML-DSA-65 digital signatures using a real native cryptographic library.</p>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">
+              <span>ML-KEM-768 Hybrid Encryption</span>
+              <small>ML-KEM + HKDF-SHA256 + AES-256-GCM</small>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="pq-kem-key">ACTIVE ML-KEM-768 KEY</label>
+              <select id="pq-kem-key"><option value="">Load keys...</option></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="pq-hybrid-text">PLAINTEXT</label>
+              <textarea id="pq-hybrid-text" rows="4" placeholder="Text to encrypt using the hybrid KEM construction"></textarea>
+            </div>
+            <button class="btn-primary" id="btn-pq-hybrid-encrypt">Encrypt</button>
+            <button class="btn-secondary" id="btn-pq-hybrid-decrypt">Decrypt</button>
+            <div class="activity-empty" id="pq-hybrid-result">Generate an ML-KEM-768 key pair to begin.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>ML-DSA-65 Signatures</span>
+              <small>FIPS 204</small>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="pq-dsa-key">ACTIVE ML-DSA-65 KEY</label>
+              <select id="pq-dsa-key"><option value="">Load keys...</option></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="pq-dsa-text">MESSAGE</label>
+              <textarea id="pq-dsa-text" rows="4" placeholder="Message to sign"></textarea>
+            </div>
+            <button class="btn-primary" id="btn-pq-dsa-sign">Sign</button>
+            <button class="btn-secondary" id="btn-pq-dsa-verify">Verify</button>
+            <div class="activity-empty" id="pq-dsa-result">Generate an ML-DSA-65 key pair to begin.</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">
+              <span>Key Generation</span>
+              <small>Encrypted private-key storage</small>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="pq-key-name">KEY NAME</label>
+              <input id="pq-key-name" type="text" value="Post-Quantum Lab Key">
+            </div>
+            <button class="btn-primary" id="btn-pq-kem-create">Create ML-KEM-768</button>
+            <button class="btn-secondary" id="btn-pq-dsa-create">Create ML-DSA-65</button>
+            <div class="activity-empty" id="pq-key-result">Key lifecycle operations are recorded in the audit trail.</div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>Measured Classical vs. Post-Quantum Performance</span>
+              <small id="pq-benchmark-status">Loading benchmark...</small>
+            </div>
+            <div id="pq-benchmark-chart" class="recommendation-chart">Loading actual local measurements...</div>
           </div>
         </div>
       </section>

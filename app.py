@@ -67,6 +67,14 @@ from core.advanced_algorithms import (
     hash_blake2b,
     hash_blake2s,
 )
+from core.post_quantum import (
+    generate_ml_dsa65_keypair,
+    generate_ml_kem_768_keypair,
+    hybrid_decrypt,
+    hybrid_encrypt,
+    ml_dsa65_sign,
+    ml_dsa65_verify,
+)
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 
 ROOT = Path(__file__).resolve().parent
@@ -354,6 +362,60 @@ def create_chacha_key():
     ), 201
 
 
+@app.post("/api/keys/ml-kem")
+@api_errors
+@require_role(ROLE_OPERATOR, ROLE_ADMIN)
+def create_ml_kem_key():
+    """Generate and securely store an ML-KEM-768 key pair."""
+    t0 = time.perf_counter()
+    data = request.get_json(force=True) or {}
+    name = (data.get("name") or "ML-KEM-768 Key Pair").strip()[:80]
+    public_key, private_key = generate_ml_kem_768_keypair()
+    fingerprint = compute_fingerprint(public_key)
+    public_b64 = b64e(public_key)
+
+    db = get_db()
+    cur = db.execute(
+        """
+        INSERT INTO keys(name, key_type, algorithm, secret_enc, public_pem, fingerprint, created_by, created_at)
+        VALUES (?, 'ASYMMETRIC', 'ML-KEM-768', ?, ?, ?, ?, ?)
+        """,
+        (name, encrypt_secret(private_key), public_b64, fingerprint, get_current_username(), utc_now_iso()),
+    )
+    db.commit()
+    key_id = cur.lastrowid
+    duration_ms = (time.perf_counter() - t0) * 1000
+    record_audit("KEY_CREATED", "ML-KEM-768", "SUCCESS", f"ML-KEM-768 key pair #{key_id} ({fingerprint}) created", duration_ms)
+    return jsonify(message="ML-KEM-768 key pair generated successfully.", key_id=key_id, fingerprint=fingerprint, duration_ms=round(duration_ms, 2)), 201
+
+
+@app.post("/api/keys/ml-dsa")
+@api_errors
+@require_role(ROLE_OPERATOR, ROLE_ADMIN)
+def create_ml_dsa_key():
+    """Generate and securely store an ML-DSA-65 signing key pair."""
+    t0 = time.perf_counter()
+    data = request.get_json(force=True) or {}
+    name = (data.get("name") or "ML-DSA-65 Key Pair").strip()[:80]
+    public_key, private_key = generate_ml_dsa65_keypair()
+    fingerprint = compute_fingerprint(public_key)
+    public_b64 = b64e(public_key)
+
+    db = get_db()
+    cur = db.execute(
+        """
+        INSERT INTO keys(name, key_type, algorithm, secret_enc, public_pem, fingerprint, created_by, created_at)
+        VALUES (?, 'ASYMMETRIC', 'ML-DSA-65', ?, ?, ?, ?, ?)
+        """,
+        (name, encrypt_secret(private_key), public_b64, fingerprint, get_current_username(), utc_now_iso()),
+    )
+    db.commit()
+    key_id = cur.lastrowid
+    duration_ms = (time.perf_counter() - t0) * 1000
+    record_audit("KEY_CREATED", "ML-DSA-65", "SUCCESS", f"ML-DSA-65 key pair #{key_id} ({fingerprint}) created", duration_ms)
+    return jsonify(message="ML-DSA-65 key pair generated successfully.", key_id=key_id, fingerprint=fingerprint, duration_ms=round(duration_ms, 2)), 201
+
+
 @app.post("/api/keys/rsa")
 @api_errors
 @require_role(ROLE_OPERATOR, ROLE_ADMIN)
@@ -413,6 +475,22 @@ def rotate_key(key_id):
             INSERT INTO keys(name, key_type, algorithm, secret_enc, fingerprint, created_by, created_at, rotated_from)
             VALUES (?, 'SYMMETRIC', ?, ?, ?, ?, ?, ?)
         """, (f"{old['name']} (rotated)", algorithm, encrypt_secret(raw_key), fingerprint, current_user, utc_now_iso(), key_id))
+        new_id = cur.lastrowid
+    elif old["algorithm"] == "ML-KEM-768":
+        public_key, private_key = generate_ml_kem_768_keypair()
+        fingerprint = compute_fingerprint(public_key)
+        cur = db.execute("""
+            INSERT INTO keys(name, key_type, algorithm, secret_enc, public_pem, fingerprint, created_by, created_at, rotated_from)
+            VALUES (?, 'ASYMMETRIC', 'ML-KEM-768', ?, ?, ?, ?, ?, ?)
+        """, (f"{old['name']} (rotated)", encrypt_secret(private_key), b64e(public_key), fingerprint, current_user, utc_now_iso(), key_id))
+        new_id = cur.lastrowid
+    elif old["algorithm"] == "ML-DSA-65":
+        public_key, private_key = generate_ml_dsa65_keypair()
+        fingerprint = compute_fingerprint(public_key)
+        cur = db.execute("""
+            INSERT INTO keys(name, key_type, algorithm, secret_enc, public_pem, fingerprint, created_by, created_at, rotated_from)
+            VALUES (?, 'ASYMMETRIC', 'ML-DSA-65', ?, ?, ?, ?, ?, ?)
+        """, (f"{old['name']} (rotated)", encrypt_secret(private_key), b64e(public_key), fingerprint, current_user, utc_now_iso(), key_id))
         new_id = cur.lastrowid
     else:
         private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -479,6 +557,84 @@ def export_public_key(key_id):
         fingerprint=row["fingerprint"],
         public_pem=row["public_pem"]
     )
+
+
+@app.post("/api/pq/hybrid/encrypt")
+@api_errors
+@require_role(ROLE_OPERATOR, ROLE_ADMIN)
+def pq_hybrid_encrypt():
+    """Encapsulate an ML-KEM-768 shared secret and encrypt with AES-256-GCM."""
+    data = request.get_json(force=True) or {}
+    plaintext = data.get("text")
+    if not isinstance(plaintext, str):
+        raise ValueError("Please provide text to encrypt.")
+    key_id = int(data.get("key_id") or 0)
+    row = get_key(key_id, expected_type="ASYMMETRIC")
+    if row["algorithm"] != "ML-KEM-768":
+        raise ValueError("Selected key is not an ML-KEM-768 key.")
+    public_key = b64d(row["public_pem"])
+    package = hybrid_encrypt(plaintext.encode("utf-8"), public_key)
+    record_audit("PQ_HYBRID_ENCRYPT", "ML-KEM-768/AES-256-GCM", "SUCCESS", f"Hybrid encryption performed with Key #{key_id}", 0)
+    return jsonify(
+        algorithm="ML-KEM-768 + HKDF-SHA256 + AES-256-GCM",
+        key_id=key_id,
+        kem_ciphertext=b64e(package["kem_ciphertext"]),
+        nonce=b64e(package["nonce"]),
+        ciphertext=b64e(package["ciphertext"]),
+    )
+
+
+@app.post("/api/pq/hybrid/decrypt")
+@api_errors
+@require_role(ROLE_OPERATOR, ROLE_ADMIN)
+def pq_hybrid_decrypt():
+    """Decapsulate ML-KEM-768 and decrypt AES-256-GCM ciphertext."""
+    data = request.get_json(force=True) or {}
+    key_id = int(data.get("key_id") or 0)
+    row = get_key(key_id, expected_type="ASYMMETRIC")
+    if row["algorithm"] != "ML-KEM-768":
+        raise ValueError("Selected key is not an ML-KEM-768 key.")
+    plaintext = hybrid_decrypt(
+        secret_for(row),
+        b64d(data.get("kem_ciphertext")),
+        b64d(data.get("nonce")),
+        b64d(data.get("ciphertext")),
+    )
+    record_audit("PQ_HYBRID_DECRYPT", "ML-KEM-768/AES-256-GCM", "SUCCESS", f"Hybrid decryption performed with Key #{key_id}", 0)
+    return jsonify(plaintext=plaintext.decode("utf-8"))
+
+
+@app.post("/api/pq/ml-dsa/sign")
+@api_errors
+@require_role(ROLE_OPERATOR, ROLE_ADMIN)
+def pq_ml_dsa_sign():
+    data = request.get_json(force=True) or {}
+    message = data.get("text")
+    if not isinstance(message, str):
+        raise ValueError("Please provide text to sign.")
+    key_id = int(data.get("key_id") or 0)
+    row = get_key(key_id, expected_type="ASYMMETRIC")
+    if row["algorithm"] != "ML-DSA-65":
+        raise ValueError("Selected key is not an ML-DSA-65 key.")
+    signature = ml_dsa65_sign(secret_for(row), message.encode("utf-8"))
+    record_audit("PQ_SIGN", "ML-DSA-65", "SUCCESS", f"ML-DSA-65 signature created with Key #{key_id}", 0)
+    return jsonify(algorithm="ML-DSA-65", key_id=key_id, message=message, signature=b64e(signature))
+
+
+@app.post("/api/pq/ml-dsa/verify")
+@api_errors
+@require_auth
+def pq_ml_dsa_verify():
+    data = request.get_json(force=True) or {}
+    key_id = int(data.get("key_id") or 0)
+    row = get_key(key_id, expected_type="ASYMMETRIC", allow_inactive=True)
+    if row["algorithm"] != "ML-DSA-65":
+        raise ValueError("Selected key is not an ML-DSA-65 key.")
+    message = data.get("text")
+    signature = b64d(data.get("signature"))
+    valid = ml_dsa65_verify(b64d(row["public_pem"]), message.encode("utf-8"), signature)
+    record_audit("PQ_VERIFY", "ML-DSA-65", "SUCCESS" if valid else "FAILURE", f"ML-DSA-65 signature verification with Key #{key_id}", 0)
+    return jsonify(valid=valid)
 
 
 # =====================================================================
