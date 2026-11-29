@@ -1,6 +1,16 @@
 __pycache__/
+.pytest_cache/
 *.py[cod]
 .venv/
 venv/
 instance/
 .env
+.env.*
+!.env.example
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.key
+*.pem
+*.enc

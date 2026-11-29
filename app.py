@@ -11,7 +11,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from flask import Flask, Response, g, jsonify, render_template, request, send_file, session
+from flask import Flask, Response, g, jsonify, redirect, render_template, request, send_file, session
 from werkzeug.exceptions import BadRequest, RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
@@ -191,7 +191,7 @@ def check_rate_limits():
         return
 
     client_ip = request.remote_addr or "127.0.0.1"
-    if request.path.startswith("/api/auth/login"):
+    if request.path in ("/api/auth/login", "/api/admin/login"):
         if not AUTH_RATE_LIMITER.is_allowed(client_ip):
             return jsonify(error="Too many authentication attempts. Please wait 1 minute.", code="RATE_LIMITED"), 429
     elif request.path.startswith("/api/") and request.method in ("POST", "DELETE"):
@@ -212,6 +212,15 @@ def index():
     return render_template("index.html", csrf_token=csrf_token)
 
 
+@app.get("/admin")
+def admin_portal():
+    """Serve the dedicated administrator sign-in page."""
+    user = get_current_user()
+    if user and user["role"] == ROLE_ADMIN:
+        return redirect("/")
+    return render_template("admin.html", csrf_token=generate_csrf_token())
+
+
 @app.get("/api/health")
 def health():
     """System health check endpoint."""
@@ -220,6 +229,56 @@ def health():
         service="Modular Cryptographic Framework",
         version="2.0.0",
         timestamp=utc_now_iso()
+    )
+
+
+@app.post("/api/admin/login")
+@api_errors
+def admin_login():
+    """Authenticate only the administrator provisioned through environment settings."""
+    configured_username = os.environ.get("APP_ADMIN_USERNAME", "").strip()
+    if not configured_username or not os.environ.get("APP_ADMIN_PASSWORD"):
+        return jsonify(
+            error="Administrator sign-in is not configured. Set APP_ADMIN_USERNAME and APP_ADMIN_PASSWORD, then restart CyberVault.",
+            code="ADMIN_NOT_CONFIGURED",
+        ), 503
+
+    data = request.get_json(force=True) or {}
+    username = (data.get("username") or "").strip()
+    password = data.get("password") or ""
+    if not username or not password:
+        raise ValueError("Username and password are required.")
+
+    db = get_db()
+    user = db.execute(
+        "SELECT id, username, password_hash, role FROM users WHERE username = ?",
+        (username,),
+    ).fetchone()
+    if (
+        username != configured_username
+        or not user
+        or user["role"] != ROLE_ADMIN
+        or not verify_password(password, user["password_hash"])
+    ):
+        record_failed_login(username)
+        record_audit("USER_LOGIN_FAILED", "SECURITY", "FAILURE", f"Failed administrator login for username: {username}")
+        return jsonify(error="Invalid administrator username or password.", code="INVALID_CREDENTIALS"), 401
+
+    session.clear()
+    session.permanent = True
+    session["user"] = {
+        "id": user["id"],
+        "username": user["username"],
+        "role": user["role"],
+    }
+    csrf_token = generate_csrf_token()
+    db.execute("UPDATE users SET last_login = ? WHERE id = ?", (utc_now_iso(), user["id"]))
+    db.commit()
+    record_audit("USER_LOGIN", "SECURITY", "SUCCESS", f"Administrator {username} authenticated successfully")
+    return jsonify(
+        message=f"Welcome, {user['username']}.",
+        user={"id": user["id"], "username": user["username"], "role": user["role"]},
+        csrf_token=csrf_token,
     )
 
 
@@ -1270,6 +1329,7 @@ def get_benchmarks():
 
 @app.post("/api/benchmarks/run")
 @api_errors
+@require_role(ROLE_OPERATOR, ROLE_ADMIN)
 def run_benchmarks():
     """Execute fresh hardware performance benchmark on the server."""
     t0 = time.perf_counter()
@@ -1788,7 +1848,7 @@ init_and_migrate_db()
 
 if __name__ == "__main__":
     app.run(
-        host="0.0.0.0",
+        host="127.0.0.1",
         port=int(os.environ.get("PORT", "5000")),
         debug=os.environ.get("FLASK_DEBUG", "0") == "1",
     )

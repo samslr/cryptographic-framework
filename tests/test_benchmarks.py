@@ -28,3 +28,27 @@ def test_crypto_benchmarking_endpoints(operator_client):
     assert "sign_ms" in sig_metrics
     assert "verify_ms" in sig_metrics
     assert sig_metrics["sign_ops_per_sec"] > 0
+
+
+def test_anonymous_visitor_cannot_run_benchmarks(client, monkeypatch):
+    import app as app_module
+
+    monkeypatch.setattr(app_module, "run_comprehensive_benchmark", lambda: {"verified": True})
+    assert client.post("/api/benchmarks/run").status_code == 401
+
+
+def test_viewer_cannot_run_benchmarks(auditor_client, monkeypatch):
+    import app as app_module
+
+    monkeypatch.setattr(app_module, "run_comprehensive_benchmark", lambda: {"verified": True})
+    assert auditor_client.post("/api/benchmarks/run").status_code == 403
+
+
+def test_operator_can_run_benchmarks(operator_client, monkeypatch):
+    import app as app_module
+
+    monkeypatch.setattr(app_module, "run_comprehensive_benchmark", lambda: {"verified": True})
+    operator_identity = operator_client.get("/api/auth/me").get_json()
+    assert operator_identity["user"]["role"] == "Operator"
+    operator_response = operator_client.post("/api/benchmarks/run")
+    assert operator_response.status_code == 200, operator_response.get_json()

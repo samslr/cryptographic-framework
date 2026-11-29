@@ -173,21 +173,65 @@ pip install -r requirements.txt
 python3 app.py
 ```
 
-Open your browser to: **`http://127.0.0.1:5000`**
+Open the administrator sign-in page at **`http://127.0.0.1:5000/admin`** after configuring the administrator environment variables below. The public Viewer dashboard remains at **`http://127.0.0.1:5000/`**.
 
 ### Environment and persistent deployment
 
-Copy `.env.example` to `.env` for local configuration. Configure `FLASK_SECRET_KEY`, `APP_ADMIN_USERNAME`, and `APP_ADMIN_PASSWORD` before exposing the application outside a trusted local network.
+CyberVault reads configuration from the process environment; it does **not** automatically load a `.env` file. `.env.example` documents supported variables only. Do not put credentials in source files or command history.
 
-For Render, `render.yaml` provisions a persistent 1 GB disk and stores both the SQLite database and Fernet master key on that disk through `DATABASE_PATH`, `APP_DATA_DIR`, and `MASTER_KEY_PATH`. Set `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD` in the Render environment. `APP_MASTER_KEY` can additionally provide an explicit persistent master key; if omitted, CyberVault uses the disk-backed `master.key`.
+#### Local administrator access
+
+Set a unique administrator name and a password of at least 12 characters in the PowerShell process that will launch CyberVault. This prompts without echoing the password and avoids saving it in a script:
+
+```powershell
+$env:APP_ADMIN_USERNAME = "cybervault-admin"
+$securePassword = Read-Host "Administrator password (12+ characters)" -AsSecureString
+$passwordPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
+try {
+    $env:APP_ADMIN_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordPointer)
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordPointer)
+}
+.\start.bat
+```
+
+The startup script provisions or updates this administrator using a Scrypt password hash, then opens `/admin`. The administrator portal accepts only the configured administrator account, requires CSRF protection, and applies login rate limits. Its session is limited to 30 minutes. After sign-in, the full dashboard and all role-authorized modules are available. The local Flask server binds to loopback (`127.0.0.1`), not the LAN.
+
+Visitors to `/` remain unauthenticated Viewers and cannot perform protected cryptographic or administrative operations. Public demonstration sessions are opt-in (`CYBERVAULT_DEMO_MODE=true`) and Viewer-only. The administrator portal returns a configuration error until both administrator environment variables are set.
+
+#### Render configuration
+
+For Render, `render.yaml` provisions Gunicorn, a health check, and a persistent 1 GB disk. The SQLite database, Fernet master key, and encrypted vault files use persistent disk paths through `DATABASE_PATH`, `APP_DATA_DIR`, `MASTER_KEY_PATH`, and `VAULT_DATA_DIR`. Set `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD` as protected Render environment variables; do not commit them to `render.yaml`. The blueprint generates `FLASK_SECRET_KEY` and sets production cookie security. `APP_MASTER_KEY` can additionally provide an explicit persistent master key; if omitted, CyberVault uses the disk-backed `master.key`.
 
 The secure file vault uses `VAULT_DATA_DIR` for encrypted `.enc` blobs and the existing SQLite database for metadata. On Render, it is persisted under `/var/data/vault` on the same persistent disk. Plaintext is not written to disk.
+
+#### Portable source backup and restoration
+
+The dated source ZIP created for submission contains the application source, static assets, templates, tests, dependency manifest, configuration templates, and documentation. It intentionally excludes `.git`, virtual environments, caches, `.env` files, the `instance` directory, databases, vault contents, and key/credential files. It is a **source backup**, not a backup of operational data.
+
+To restore the source ZIP on Windows:
+
+```powershell
+Expand-Archive -LiteralPath ".\CyberVault-source-YYYYMMDD-HHMMSS.zip" -DestinationPath "C:\path\to\cryptographic_framework"
+Set-Location "C:\path\to\cryptographic_framework"
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Configure `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD` in the launching process as described above, then run `.\start.bat`. The app creates a fresh local database and master key when none are restored. To restore existing encrypted data, follow the separate secure data-and-key procedure below before starting the application.
+
+#### Separate secure database and encryption-key backup
+
+1. Stop CyberVault before making the backup. Use SQLite's backup API (or an equivalent consistent snapshot method) for the configured database; do not rely on copying a live SQLite database file alone.
+2. Store the database snapshot, the matching `MASTER_KEY_PATH` file (default `instance/master.key`), and the configured vault directory (default `instance/vault`) together in a separate encrypted, access-controlled backup location. If custom paths or `APP_MASTER_KEY` are used, preserve those exact values securely as well. The database and its master key are a required pair; a newly generated key cannot decrypt data protected by the old one.
+3. Keep this operational-data backup separate from the source ZIP and Git. Never attach credentials, private keys, databases, or vault contents to a source-code submission. Restrict access to the backup and periodically test recovery.
+4. To restore, stop the app, restore the database, matching key, and vault files to their configured paths with restrictive filesystem permissions, restore the environment configuration from a secure secret store, and then start the app. Verify that previously encrypted records can be read before retiring the backup.
 
 ---
 
 ## 6. Role-Based Access Control (RBAC)
 
-CyberVault enforces server-side role-based access control. It does not create default accounts or passwords. To provision the initial Administrator, set `APP_ADMIN_USERNAME` and a unique `APP_ADMIN_PASSWORD` (at least 12 characters) in the environment before first startup. The account is created only if that username does not already exist. Never configure a shared Administrator account for a public demonstration; without provisioned accounts, visitors remain unauthenticated Viewers.
+CyberVault enforces server-side role-based access control. It does not create default accounts or passwords. To provision the initial Administrator, set `APP_ADMIN_USERNAME` and a unique `APP_ADMIN_PASSWORD` (at least 12 characters) in the environment before startup. The account is created if absent; if it exists as an Administrator, its password hash is updated when the configured password changes. Startup fails rather than silently promoting a conflicting non-administrator account. Never configure a shared Administrator account for a public demonstration; without provisioned accounts, visitors remain unauthenticated Viewers.
 
 The Administrator role has full system access. Operator accounts can perform cryptographic operations but cannot permanently delete keys. Viewer accounts have read-only access. Accounts must be provisioned by the system administrator.
 
@@ -213,16 +257,18 @@ The Administrator role has full system access. Operator accounts can perform cry
 | Method | Endpoint | Required Role | Payload / Parameters | Description |
 |---|---|:---:|---|---|
 | `GET` | `/` | Open | None | Serves Single Page SOC Dashboard |
+| `GET` | `/admin` | Open | None | Dedicated administrator sign-in page |
 | `GET` | `/api/health` | Open | None | System health check and status |
+| `POST` | `/api/admin/login` | Open + CSRF token | `{"username": str, "password": str}` | Authenticates only the environment-provisioned Administrator |
 | `POST` | `/api/auth/login` | Open | `{"username": str, "password": str}` | Authenticates user and sets session |
 | `POST` | `/api/auth/logout` | Open | None | Terminates active session |
 | `GET` | `/api/auth/me` | Open | None | Returns active user and CSRF token |
-| `GET` | `/api/keys` | Open | None | Returns key inventory metadata |
+| `GET` | `/api/keys` | Authenticated (Viewer+) | None | Returns key inventory metadata |
 | `POST` | `/api/keys/aes` | Operator / Admin | `{"name": str}` | Generates 256-bit AES-GCM key |
 | `POST` | `/api/keys/rsa` | Operator / Admin | `{"name": str}` | Generates 2048-bit RSA key pair |
 | `POST` | `/api/keys/<id>/rotate` | Operator / Admin | None | Rotates key and marks predecessor `ROTATED` |
 | `DELETE` | `/api/keys/<id>` | **Admin Only** | None | Securely purges key from database |
-| `GET` | `/api/keys/<id>/public` | Open | None | Exports public PEM and SHA-256 fingerprint |
+| `GET` | `/api/keys/<id>/public` | Authenticated (Viewer+) | None | Exports public PEM and SHA-256 fingerprint |
 | `POST` | `/api/symmetric/encrypt` | Operator / Admin | `{"key_id": int, "text": str}` | Encrypts text using AES-256-GCM |
 | `POST` | `/api/symmetric/decrypt` | Operator / Admin | `{"key_id": int, "nonce": b64, "ciphertext": b64}` | Decrypts and authenticates ciphertext |
 | `POST` | `/api/symmetric/encrypt-file` | Operator / Admin | `multipart/form-data` (`file`, `key_id`) | Encrypts file to `.enc` package |
@@ -237,7 +283,7 @@ The Administrator role has full system access. Operator accounts can perform cry
 | `POST` | `/api/hash/avalanche` | Open | `{"input_a": str, "input_b": str, "algorithm": str}` | Bitwise Hamming distance analysis |
 | `GET` | `/api/benchmarks/latest` | Open | None | Retrieves latest hardware benchmarks |
 | `POST` | `/api/benchmarks/run` | Operator / Admin | None | Executes fresh server CPU benchmark |
-| `GET` | `/api/audit` | Open | `limit`, `offset`, `search`, `status`, `action` | Returns filtered audit log entries |
+| `GET` | `/api/audit` | Authenticated (Viewer+) | `limit`, `offset`, `search`, `status`, `action` | Returns filtered audit log entries |
 | `GET` | `/api/audit/export` | Operator / Admin | None | Streams audit trail in CSV format |
 | `GET` | `/api/stats` | Open | None | Operational telemetry and counts |
 
@@ -249,26 +295,17 @@ The framework includes a comprehensive automated test suite in `tests/` covering
 
 ### Execute Automated Tests
 ```powershell
-& ".\.venv\Scripts\pytest.exe" "tests" -v
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
-### Test Suite Inventory (16 Tests)
-1. `test_audit_stats.py::test_audit_logging_and_filtering` — Verifies UUID4 audit log creation, filtering, and CSV export.
-2. `test_audit_stats.py::test_stats_telemetry` — Validates real-time dashboard counts and success rate calculation.
-3. `test_auth_rbac.py::test_password_hashing` — Tests Scrypt password hashing, salt uniqueness, and constant-time verification.
-4. `test_auth_rbac.py::test_auth_login_success` — Tests successful login, session establishment, and CSRF token issuance.
-5. `test_auth_rbac.py::test_auth_login_failure` — Tests authentication rejection for invalid passwords.
-6. `test_auth_rbac.py::test_auth_me_authenticated` — Validates user profile and role resolution.
-7. `test_auth_rbac.py::test_auth_logout` — Confirms session destruction on logout.
-8. `test_auth_rbac.py::test_rbac_role_enforcement` — Tests that Viewers are blocked from encrypting (403), Operators are blocked from deleting keys (403), and Administrators have full access.
-9. `test_avalanche.py::test_avalanche_analysis_endpoint` — Validates Strict Avalanche Criterion calculation and bit difference mapping.
-10. `test_benchmarks.py::test_crypto_benchmarking_endpoints` — Validates CPU benchmark execution across payload sizes.
-11. `test_crypto_operations.py::test_aes_gcm_roundtrip_and_tamper_rejection` — Tests AES-GCM round-trip and verifies that bit-flipped ciphertext fails authentication.
-12. `test_crypto_operations.py::test_rsa_hybrid_and_signatures` — Tests RSA-OAEP hybrid encryption/decryption, RSA-PSS signing, and tamper rejection.
-13. `test_crypto_operations.py::test_hashing_and_integrity` — Tests NIST standard test vectors for SHA-256 ("abc") and constant-time integrity verification.
-14. `test_file_crypto.py::test_file_encryption_and_decryption_roundtrip` — Tests binary file encryption to `.enc` and verifies corrupted `.enc` packages are rejected.
-15. `test_keys_vault.py::test_aes_key_lifecycle` — Verifies AES generation, encrypted storage, rotation, and deletion.
-16. `test_keys_vault.py::test_rsa_key_lifecycle_and_export` — Verifies RSA generation, public PEM export, and zero secret leakage.
+### Test suite coverage
+
+The suite covers authentication and role enforcement (including the dedicated administrator portal), cryptographic correctness and tamper rejection, key lifecycle and secure file vault operations, post-quantum and advanced algorithms, threat detection, audit integrity, analytics, and Phase 8 hardening.
+
+### Final pre-submission verification
+
+<!-- The exact result is recorded after the final two full-suite runs. -->
+Full-suite results will be recorded here after final verification.
 
 ---
 
@@ -277,16 +314,15 @@ The framework includes a comprehensive automated test suite in `tests/` covering
 Follow this step-by-step procedure during academic evaluations or project presentations:
 
 ### Step 1: System Startup & Architecture Briefing
-1. Launch the platform using `start.bat` or `python app.py`.
-2. Open `http://127.0.0.1:5000`. Show that the application loads into the **Overview Dashboard** with active telemetry.
-3. Navigate to **System Architecture** to walk the evaluator through the 7-stage data pipeline (UI ➔ Flask API ➔ RBAC ➔ Crypto Engine ➔ Key Vault ➔ SQLite ➔ Audit Trail). Click on the nodes to display algorithm standards (NIST SP 800-38D, RFC 8017).
+1. Configure the administrator environment variables and launch `start.bat`.
+2. Sign in at `http://127.0.0.1:5000/admin`; the full dashboard opens after successful administrator authentication.
+3. Open `http://127.0.0.1:5000/` in a separate signed-out session to demonstrate the public Viewer restrictions.
+4. Navigate to **System Architecture** to walk the evaluator through the 7-stage data pipeline (UI ➔ Flask API ➔ RBAC ➔ Crypto Engine ➔ Key Vault ➔ SQLite ➔ Audit Trail). Click on the nodes to display algorithm standards (NIST SP 800-38D, RFC 8017).
 
 ### Step 2: Role-Based Access Control (RBAC) Demonstration
-1. Note the active role in the topbar (`Role: Administrator`).
-2. Click **Role: Administrator** in the topbar to open the role modal. Click **Auditor (Read-Only)** and click **Authenticate**.
-3. The topbar now indicates `Role: Viewer`.
-4. Navigate to **01 · Symmetric (AES)** and click **Encrypt Plaintext**. Demonstrate that the operation is blocked with a red toast: *"Access denied. Requires one of roles: Operator, Administrator. Your role is 'Viewer'."*
-5. Switch back to **Admin** or **Operator** to restore operational access.
+1. In the signed-out public session, confirm the user badge shows `guest` / `Viewer`.
+2. Attempt a protected cryptographic operation and show that the API rejects the request.
+3. Sign in through `/admin` with the environment-provisioned administrator account and confirm that the protected modules are available.
 
 ### Step 3: Module 01 — Symmetric Authenticated Encryption (AES-GCM)
 1. In **01 · Symmetric (AES)**, select an active AES key.

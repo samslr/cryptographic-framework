@@ -9,6 +9,7 @@ echo ======================================================================
 echo.
 
 cd /d "%~dp0"
+set "PORT=5000"
 
 IF NOT EXIST ".venv\Scripts\python.exe" (
     echo [*] Python virtual environment not found. Setting up .venv...
@@ -29,7 +30,7 @@ echo [*] Starting CyberVault Application Server on http://127.0.0.1:5000...
 echo [*] Press CTRL+C to stop the server at any time.
 echo.
 
-start "" http://127.0.0.1:5000
+start "" http://127.0.0.1:5000/admin
 
 .venv\Scripts\python.exe app.py
 

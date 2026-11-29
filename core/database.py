@@ -212,7 +212,10 @@ def init_and_migrate_db():
 
 def revoke_legacy_default_users(conn: sqlite3.Connection):
     """Remove built-in demo accounts left behind by older versions."""
+    configured_admin = os.environ.get("APP_ADMIN_USERNAME", "").strip()
     for username in ("admin", "operator", "auditor"):
+        if username == configured_admin:
+            continue
         row = conn.execute(
             "SELECT id, role FROM users WHERE username = ?",
             (username,),
@@ -232,7 +235,21 @@ def seed_configured_admin(conn: sqlite3.Connection):
         raise RuntimeError("Set both APP_ADMIN_USERNAME and APP_ADMIN_PASSWORD to provision an administrator.")
     if len(password) < 12:
         raise RuntimeError("APP_ADMIN_PASSWORD must contain at least 12 characters.")
-    if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
+    existing = conn.execute(
+        "SELECT id, password_hash, role FROM users WHERE username = ?",
+        (username,),
+    ).fetchone()
+    if existing:
+        if existing["role"] != ROLE_ADMIN:
+            raise RuntimeError(
+                "APP_ADMIN_USERNAME already belongs to a non-administrator account. Choose another username."
+            )
+        if not verify_password(password, existing["password_hash"]):
+            conn.execute(
+                "UPDATE users SET password_hash = ? WHERE id = ?",
+                (hash_password(password), existing["id"]),
+            )
+            conn.commit()
         return
 
     conn.execute(

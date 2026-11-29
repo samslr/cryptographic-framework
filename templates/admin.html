@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>CyberVault Administrator Sign In</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="admin-login-body">
+  <main class="admin-login-card">
+    <a class="admin-login-brand" href="/">CyberVault</a>
+    <p class="admin-login-eyebrow">SECURE ADMINISTRATOR ACCESS</p>
+    <h1>Administrator sign in</h1>
+    <p class="admin-login-description">Use the administrator account configured for this installation.</p>
+    <form id="admin-login-form">
+      <label for="admin-username">Username</label>
+      <input id="admin-username" name="username" autocomplete="username" required autofocus>
+      <label for="admin-password">Password</label>
+      <input id="admin-password" name="password" type="password" autocomplete="current-password" required>
+      <p class="admin-login-error" id="admin-login-error" role="alert" hidden></p>
+      <button class="admin-login-submit" type="submit">Sign in</button>
+    </form>
+    <a class="admin-login-public" href="/">Continue to the public Viewer dashboard</a>
+  </main>
+  <script src="{{ url_for('static', filename='admin.js') }}" defer></script>
+</body>
+</html>
