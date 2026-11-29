@@ -1,5 +1,7 @@
+import os
 import sqlite3
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 import pytest
@@ -8,6 +10,24 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
+
+# Importing app initializes its configured paths, so keep that initialization disposable.
+_TEST_RUNTIME = tempfile.TemporaryDirectory(prefix="cybervault-pytest-")
+_TEST_RUNTIME_DIR = Path(_TEST_RUNTIME.name)
+os.environ.update({
+    "APP_DATA_DIR": str(_TEST_RUNTIME_DIR),
+    "DATABASE_PATH": str(_TEST_RUNTIME_DIR / "framework.sqlite3"),
+    "MASTER_KEY_PATH": str(_TEST_RUNTIME_DIR / "master.key"),
+    "VAULT_DATA_DIR": str(_TEST_RUNTIME_DIR / "vault"),
+    "APP_ADMIN_USERNAME": "",
+    "APP_ADMIN_PASSWORD": "",
+    "APP_MASTER_KEY": "",
+    "APP_ENV": "testing",
+    "FLASK_DEBUG": "0",
+    "FLASK_SECRET_KEY": "test-only-cybervault-secret",
+    "CYBERVAULT_DEMO_MODE": "false",
+    "CYBERVAULT_DEMO_RESET": "false",
+})
 
 from app import app
 from core import database

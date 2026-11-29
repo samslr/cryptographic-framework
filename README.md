@@ -300,7 +300,7 @@ The framework includes a comprehensive automated test suite in `tests/` covering
 
 ### Test suite coverage
 
-The suite covers authentication and role enforcement (including the dedicated administrator portal), cryptographic correctness and tamper rejection, key lifecycle and secure file vault operations, post-quantum and advanced algorithms, threat detection, audit integrity, analytics, and Phase 8 hardening.
+The suite covers authentication and role enforcement (including the dedicated administrator portal), cryptographic correctness and tamper rejection, key lifecycle and secure file vault operations, post-quantum and advanced algorithms, threat detection, audit integrity, analytics, and Phase 8 hardening. The test harness redirects import-time database, master-key, and vault initialization to a disposable temporary directory.
 
 ### Final pre-submission verification
 
