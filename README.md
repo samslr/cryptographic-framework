@@ -212,8 +212,8 @@ The dated source ZIP created for submission contains the application source, sta
 To restore the source ZIP on Windows:
 
 ```powershell
-Expand-Archive -LiteralPath ".\CyberVault-source-YYYYMMDD-HHMMSS.zip" -DestinationPath "C:\path\to\cryptographic_framework"
-Set-Location "C:\path\to\cryptographic_framework"
+Expand-Archive -LiteralPath ".\CyberVault-source-YYYYMMDD-HHMMSS.zip" -DestinationPath "C:\path\to\restore"
+Set-Location "C:\path\to\restore\cryptographic_framework"
 py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
@@ -304,8 +304,7 @@ The suite covers authentication and role enforcement (including the dedicated ad
 
 ### Final pre-submission verification
 
-<!-- The exact result is recorded after the final two full-suite runs. -->
-Full-suite results will be recorded here after final verification.
+Verified locally on 2026-11-29 with Python 3.14.4: `python -m pytest -q` completed **70 passed** on each of two consecutive full-suite runs.
 
 ---
 

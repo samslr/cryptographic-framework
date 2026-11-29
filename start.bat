@@ -10,6 +10,8 @@ echo.
 
 cd /d "%~dp0"
 set "PORT=5000"
+set "APP_ENV=development"
+set "FLASK_DEBUG=0"
 
 IF NOT EXIST ".venv\Scripts\python.exe" (
     echo [*] Python virtual environment not found. Setting up .venv...
