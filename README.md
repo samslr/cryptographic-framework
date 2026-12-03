@@ -181,21 +181,19 @@ CyberVault reads configuration from the process environment; it does **not** aut
 
 #### Local administrator access
 
-Set a unique administrator name and a password of at least 12 characters in the PowerShell process that will launch CyberVault. This prompts without echoing the password and avoids saving it in a script:
+From the project root, run the administrator launcher. It prompts for a username and a hidden password (minimum 12 characters), configures them only for the server process, then runs the existing virtual environment's Flask server in the foreground:
 
 ```powershell
-$env:APP_ADMIN_USERNAME = "cybervault-admin"
-$securePassword = Read-Host "Administrator password (12+ characters)" -AsSecureString
-$passwordPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
-try {
-    $env:APP_ADMIN_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordPointer)
-} finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordPointer)
-}
-.\start.bat
+.\start_admin.ps1
 ```
 
-The startup script provisions or updates this administrator using a Scrypt password hash, then opens `/admin`. The administrator portal accepts only the configured administrator account, requires CSRF protection, and applies login rate limits. Its session is limited to 30 minutes. After sign-in, the full dashboard and all role-authorized modules are available. The local Flask server binds to loopback (`127.0.0.1`), not the LAN.
+If PowerShell blocks script execution, launch it with a process-scoped policy override:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\start_admin.ps1
+```
+
+The launcher uses the existing `.venv`, database, and encryption-key configuration. It never writes credentials to a file; the password is hidden at input and exists in process memory only while the server runs. Keep the terminal open during the presentation and press `Ctrl+C` there to stop the server. Startup errors, including an occupied port or a database/configuration problem, remain visible in that terminal; the launcher does not stop or replace another process. Open **`http://127.0.0.1:5000/admin`** to sign in. The app provisions or updates the configured administrator using a Scrypt password hash. The administrator portal accepts only that account, requires CSRF protection, and applies login rate limits. Its session is limited to 30 minutes. After sign-in, the full dashboard and all role-authorized modules are available. The local Flask server binds to loopback (`127.0.0.1`), not the LAN.
 
 Visitors to `/` remain unauthenticated Viewers and cannot perform protected cryptographic or administrative operations. Public demonstration sessions are opt-in (`CYBERVAULT_DEMO_MODE=true`) and Viewer-only. The administrator portal returns a configuration error until both administrator environment variables are set.
 
@@ -218,7 +216,7 @@ py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Configure `APP_ADMIN_USERNAME` and `APP_ADMIN_PASSWORD` in the launching process as described above, then run `.\start.bat`. The app creates a fresh local database and master key when none are restored. To restore existing encrypted data, follow the separate secure data-and-key procedure below before starting the application.
+Run `.\start_admin.ps1` from the project root to configure the administrator and start CyberVault. The app creates a fresh local database and master key when none are restored. To restore existing encrypted data, follow the separate secure data-and-key procedure below before starting the application.
 
 #### Separate secure database and encryption-key backup
 
@@ -313,7 +311,7 @@ Verified locally on 2026-11-29 with Python 3.14.4: `python -m pytest -q` complet
 Follow this step-by-step procedure during academic evaluations or project presentations:
 
 ### Step 1: System Startup & Architecture Briefing
-1. Configure the administrator environment variables and launch `start.bat`.
+1. Run `.\start_admin.ps1` and enter the administrator credentials at its prompts.
 2. Sign in at `http://127.0.0.1:5000/admin`; the full dashboard opens after successful administrator authentication.
 3. Open `http://127.0.0.1:5000/` in a separate signed-out session to demonstrate the public Viewer restrictions.
 4. Navigate to **System Architecture** to walk the evaluator through the 7-stage data pipeline (UI ➔ Flask API ➔ RBAC ➔ Crypto Engine ➔ Key Vault ➔ SQLite ➔ Audit Trail). Click on the nodes to display algorithm standards (NIST SP 800-38D, RFC 8017).
